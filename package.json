@@ -1,0 +1,1 @@
+{"description":"Luna-style comment-to-DM agent for the ALvi Go 51 Facebook Page (no ManyChat)","name":"alvi-luna","private":true,"scripts":{"check":"node --check worker.js","test":"node test/luna.test.mjs"},"type":"module","version":"1.0.0"}

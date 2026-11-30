@@ -1,0 +1,234 @@
+// alvi-luna — Luna-style comment-to-DM agent for the "ALvi Go 51" Facebook Page.
+// Plain Cloudflare Worker, no framework. Static PDF served from ./public.
+//
+// Flow (soft-gate):
+//   1. Someone comments "Done" on a Page post.
+//   2. Worker posts a public Bangla reply under the comment.
+//   3. Worker sends a private-reply DM asking them to Follow the Page,
+//      with a "Follow korechi ✅" postback button.
+//   4. When they tap the button, Worker sends a DM with the PDF link.
+//
+// Facebook CANNOT verify whether someone follows a Page, so there is NO
+// follow-verification step anywhere in this code. The confirm button is the
+// commenter's own confirmation, by design. Never add one.
+//
+// Secrets come only from environment variables (set in Cloudflare):
+//   VERIFY_TOKEN       — webhook verify token (you choose it)
+//   APP_SECRET         — Facebook App secret (for X-Hub-Signature-256)
+//   PAGE_ACCESS_TOKEN  — Page access token for "ALvi Go 51"
+// No secret is hardcoded here and none is ever written to logs.
+
+const GRAPH_VERSION = "v21.0";
+const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
+
+const PDF_PATH = "/500-prompts.pdf";
+const POSTBACK_PAYLOAD = "LUNA_FOLLOWED";
+
+// ---- Bangla UI text (exact, as specified) ----
+const PUBLIC_REPLY = "ধন্যবাদ! ইনবক্স চেক করো ✅";
+const DM_STEP1_TEXT =
+  "ধন্যবাদ! 🙏 ৫০০ Prompts-এর PDF পেতে প্রথমে আমাদের Page-টি Follow করো, তারপর নিচের বাটনে ট্যাপ করো — সাথে সাথে PDF পেয়ে যাবে।";
+const DM_BUTTON_TITLE = "Follow korechi ✅";
+const DM_PDF_TEXT = "নাও, তোমার ৫০০ Prompts! 📚";
+
+// "Done" as a standalone word, case-insensitive ("Done", "done", "DONE", "Done ✅").
+const DONE_RE = /\bdone\b/i;
+
+// ---------- signature verification (HMAC-SHA256, constant-time compare) ----------
+
+function timingSafeEqualHex(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifySignature(secret, rawBody, signatureHeader) {
+  if (!secret) return false;
+  if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
+  const expectedHex = signatureHeader.slice("sha256=".length);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
+  const actualHex = [...new Uint8Array(sig)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return timingSafeEqualHex(actualHex, expectedHex);
+}
+
+// ---------- Graph API ----------
+
+async function graphPost(env, path, body) {
+  const token = env.PAGE_ACCESS_TOKEN;
+  if (!token) {
+    // Honest state: without a Page token nothing can be sent. Log and move on;
+    // the webhook itself must never crash because of this.
+    console.error(`[luna] PAGE_ACCESS_TOKEN is not configured; skipping Graph call to ${path}`);
+    return null;
+  }
+  // The token travels as a query param (Graph API convention). It is never
+  // written to logs — only the path, HTTP status and error text are logged.
+  const url = `${GRAPH_BASE}${path}?access_token=${encodeURIComponent(token)}`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    console.error(`[luna] Graph call failed (network): ${path} — ${String(err)}`);
+    return null;
+  }
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = await res.text();
+    } catch {
+      // ignore read errors; the status alone is enough
+    }
+    console.error(`[luna] Graph call ${path} failed: HTTP ${res.status} ${detail.slice(0, 500)}`);
+    return null;
+  }
+  try {
+    return await res.json();
+  } catch {
+    return {};
+  }
+}
+
+// Public URL of the PDF on this Worker's own domain (env.PDF_URL overrides it).
+function publicPdfUrl(request, env) {
+  if (env.PDF_URL) return env.PDF_URL;
+  return new URL(PDF_PATH, request.url).href;
+}
+
+// ---------- event handlers ----------
+
+async function handleComment(env, value) {
+  const text = value.message || "";
+  if (!DONE_RE.test(text)) return; // not a "Done" comment — ignore it
+  const commentId = value.comment_id;
+  if (!commentId) return;
+
+  // 1) Public reply under the comment.
+  await graphPost(env, `/${commentId}/comments`, { message: PUBLIC_REPLY });
+
+  // 2) Private-reply DM with the follow ask + confirm button.
+  // NOTE: a private reply is allowed in response to a comment regardless of
+  // the 24-hour Messenger messaging window, so no window check is needed here.
+  await graphPost(env, `/${commentId}/private_replies`, {
+    message: {
+      attachment: {
+        type: "template",
+        payload: {
+          template_type: "button",
+          text: DM_STEP1_TEXT,
+          buttons: [{ type: "postback", title: DM_BUTTON_TITLE, payload: POSTBACK_PAYLOAD }],
+        },
+      },
+    },
+  });
+}
+
+async function handlePostback(env, request, messaging) {
+  const postback = messaging.postback || {};
+  if (postback.payload !== POSTBACK_PAYLOAD) return; // not our button — ignore
+  const senderId = messaging.sender && messaging.sender.id;
+  if (!senderId) return;
+  const pdfUrl = publicPdfUrl(request, env);
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    messaging_type: "RESPONSE",
+    message: { text: `${DM_PDF_TEXT}\n${pdfUrl}` },
+  });
+}
+
+// ---------- webhook ----------
+
+function handleWebhookGet(request, env) {
+  const url = new URL(request.url);
+  const mode = url.searchParams.get("hub.mode");
+  const token = url.searchParams.get("hub.verify_token");
+  const challenge = url.searchParams.get("hub.challenge");
+  if (mode === "subscribe" && token && env.VERIFY_TOKEN && token === env.VERIFY_TOKEN) {
+    return new Response(challenge || "", { status: 200, headers: { "Content-Type": "text/plain" } });
+  }
+  return new Response("verification failed", { status: 403 });
+}
+
+async function handleWebhookPost(request, env) {
+  const secret = env.APP_SECRET;
+  if (!secret) {
+    console.error("[luna] APP_SECRET is not configured; refusing webhook POST");
+    return new Response("app secret not configured", { status: 401 });
+  }
+  const rawBody = await request.text();
+  const ok = await verifySignature(secret, rawBody, request.headers.get("X-Hub-Signature-256"));
+  if (!ok) {
+    console.error("[luna] Bad X-Hub-Signature-256; refusing webhook POST");
+    return new Response("bad signature", { status: 401 });
+  }
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return new Response("bad json", { status: 400 });
+  }
+  if (payload.object !== "page") return new Response("EVENT_RECEIVED", { status: 200 });
+
+  const entries = Array.isArray(payload.entry) ? payload.entry : [];
+  for (const entry of entries) {
+    // Feed events: comments on Page posts.
+    const changes = Array.isArray(entry.changes) ? entry.changes : [];
+    for (const change of changes) {
+      if (change.field !== "feed") continue;
+      const v = change.value || {};
+      if (v.item !== "comment" || v.verb !== "add") continue;
+      if (v.parent_id) continue; // reply to another comment, not first-level
+      await handleComment(env, v);
+    }
+    // Messaging events: postback taps on our button.
+    const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
+    for (const m of messaging) {
+      if (m.postback) await handlePostback(env, request, m);
+    }
+  }
+  return new Response("EVENT_RECEIVED", { status: 200 });
+}
+
+// ---------- router ----------
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/webhook/facebook") {
+      if (request.method === "GET") return handleWebhookGet(request, env);
+      if (request.method === "POST") return handleWebhookPost(request, env);
+      return new Response("method not allowed", { status: 405 });
+    }
+
+    if (url.pathname === "/" && request.method === "GET") {
+      return new Response(
+        JSON.stringify({ ok: true, service: "alvi-luna", webhook: "/webhook/facebook", pdf: PDF_PATH }),
+        { headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    // Everything else (including /500-prompts.pdf) comes from static assets.
+    if (env.ASSETS) {
+      try {
+        return await env.ASSETS.fetch(request);
+      } catch {
+        // fall through to 404 below
+      }
+    }
+    return new Response("not found", { status: 404 });
+  },
+};
