@@ -164,7 +164,7 @@ const aiLastReplyAt = new Map();
 let aiDay = "";
 let aiCountToday = 0;
 
-async function geminiReply(env, userText) {
+async function geminiReply(env, userText, audioPart) {
   const key = env.GEMINI_API_KEY;
   if (!key) {
     console.error("[luna] GEMINI_API_KEY is not configured; skipping AI reply");
@@ -172,10 +172,14 @@ async function geminiReply(env, userText) {
   }
   const prompt =
     "Tumi Murad boser Facebook Page 'ALvi Go 51'-er assistant. " +
-    "Bangla/Banglish-e chhoto, bondhusulov reply dao. " +
+    "Bangla/Banglish-e chhoto, misti, bondhusulov reply dao. " +
+    "Manush jevabe boleche (tui/tumi/apni, Bangla ba Banglish) sevabei miliye bolo. " +
     "Dam, stock, delivery ba order niye nije theke kichu baniye bolbe na — " +
     "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte.\n" +
-    "Message: " + userText.slice(0, 1000);
+    (audioPart
+      ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
+        "Voice-e ja bola hoyeche ta hubuhu tule dio na, sudhu sundor kore jobab dao."
+      : "Message: " + userText.slice(0, 1000));
   let res;
   try {
     res = await fetch(
@@ -183,7 +187,7 @@ async function geminiReply(env, userText) {
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        body: JSON.stringify({ contents: [{ parts: audioPart ? [{ text: prompt }, audioPart] : [{ text: prompt }] }] }),
       },
     );
   } catch (err) {
@@ -205,13 +209,7 @@ async function handleTextMessage(env, messaging) {
   if (!senderId || !text.trim()) return;
   if (messaging.message && messaging.message.is_echo) return; // own message
   if (DONE_RE.test(text)) return; // Done keyword: PDF flow handles it, not AI
-  const now = Date.now();
-  const today = new Date(now).toISOString().slice(0, 10);
-  if (aiDay !== today) { aiDay = today; aiCountToday = 0; }
-  if (aiCountToday >= AI_DAILY_CAP) return;
-  if (now - (aiLastReplyAt.get(senderId) || 0) < AI_COOLDOWN_MS) return;
-  aiLastReplyAt.set(senderId, now);
-  aiCountToday++;
+  if (!aiGuardOk(senderId)) return;
   await graphPost(env, `/me/messages`, {
     recipient: { id: senderId },
     sender_action: "typing_on",
@@ -223,6 +221,81 @@ async function handleTextMessage(env, messaging) {
     messaging_type: "RESPONSE",
     message: { text: reply },
   });
+}
+
+
+// Voice note: audio attachment ele Gemini sune reply dey (text-e).
+// Size cap 8 MB — er boro hole alada reply. Cooldown/cap text AI-er sathei shared.
+const VOICE_MAX_BYTES = 8 * 1024 * 1024;
+const VOICE_TOO_BIG =
+  "Voice-ta ektu boro hoye geche, shunte parlam na. Chhoto kore abar pathao, ba likhe dao — ami achi. 🙂";
+const VOICE_FAIL =
+  "Voice-ta thikmoto shunte parlam na. Abar ekbar pathao, ba likhe dao — ami achi. 🙂";
+
+function aiGuardOk(senderId) {
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (aiDay !== today) { aiDay = today; aiCountToday = 0; }
+  if (aiCountToday >= AI_DAILY_CAP) return false;
+  if (now - (aiLastReplyAt.get(senderId) || 0) < AI_COOLDOWN_MS) return false;
+  aiLastReplyAt.set(senderId, now);
+  aiCountToday++;
+  return true;
+}
+
+async function sendText(env, senderId, text) {
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    messaging_type: "RESPONSE",
+    message: { text },
+  });
+}
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+async function handleVoiceMessage(env, messaging, audioUrl) {
+  const senderId = messaging.sender && messaging.sender.id;
+  if (!senderId || !audioUrl) return;
+  if (!aiGuardOk(senderId)) return;
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    sender_action: "typing_on",
+  });
+  let res;
+  try {
+    res = await fetch(audioUrl);
+  } catch (err) {
+    console.error(`[luna] Voice download failed (network): ${String(err)}`);
+    await sendText(env, senderId, VOICE_FAIL);
+    return;
+  }
+  if (!res.ok) {
+    console.error(`[luna] Voice download failed: HTTP ${res.status}`);
+    await sendText(env, senderId, VOICE_FAIL);
+    return;
+  }
+  const declared = Number(res.headers.get("content-length") || 0);
+  if (declared > VOICE_MAX_BYTES) {
+    await sendText(env, senderId, VOICE_TOO_BIG);
+    return;
+  }
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length > VOICE_MAX_BYTES) {
+    await sendText(env, senderId, VOICE_TOO_BIG);
+    return;
+  }
+  let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!mime.startsWith("audio/")) mime = "audio/mp4"; // Messenger voice note sadharonoto mp4/m4a
+  const audioPart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
+  const reply = await geminiReply(env, "", audioPart);
+  await sendText(env, senderId, reply || VOICE_FAIL);
 }
 
 // ---------- webhook ----------
@@ -273,7 +346,12 @@ async function handleWebhookPost(request, env) {
     const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
     for (const m of messaging) {
       if (m.postback) await handlePostback(env, request, m);
-      else if (m.message) await handleTextMessage(env, m);
+      else if (m.message) {
+        const atts = Array.isArray(m.message.attachments) ? m.message.attachments : [];
+        const audio = atts.find((a) => a && a.type === "audio" && a.payload && a.payload.url);
+        if (audio && !m.message.is_echo) await handleVoiceMessage(env, m, audio.payload.url);
+        else await handleTextMessage(env, m);
+      }
     }
   }
   return new Response("EVENT_RECEIVED", { status: 200 });
