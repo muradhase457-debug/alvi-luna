@@ -279,6 +279,25 @@ async function handleWebhookPost(request, env) {
   return new Response("EVENT_RECEIVED", { status: 200 });
 }
 
+
+const PRIVACY_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy Policy - ALvi Go 51 / Alvi Luna</title></head>
+<body style="font-family:sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6">
+<h1>Privacy Policy</h1><p>Last updated: 15 December 2026</p>
+<p>This policy covers the Facebook Page "ALvi Go 51" and its Messenger assistant "Alvi Luna", operated by MD Murad (Bangladesh).</p>
+<h2>What we receive</h2>
+<p>When you message our Facebook Page, Meta sends us your message text, your Page-scoped ID (PSID), and basic profile information available through the Messenger Platform (such as your name). When you comment "Done" on a post, we receive that comment so we can send you the promised free file.</p>
+<h2>How we use it</h2>
+<p>We use this information only to reply to your message, answer questions about our content and products, and deliver files you requested. Replies may be generated with the help of an AI service (Google Gemini); your message text is sent to that service only to produce the reply.</p>
+<h2>What we do not do</h2>
+<p>We do not sell your data. We do not send marketing messages to people who have not messaged us first. We do not store your messages in our own database beyond short-term technical logs needed to operate the service.</p>
+<h2>Data deletion</h2>
+<p>To delete your data, message our Page with the words "delete my data" or contact us through the Page. We will remove any stored records relating to you within 30 days.</p>
+<h2>Contact</h2>
+<p>Contact us through the ALvi Go 51 Facebook Page.</p>
+</body></html>`;
+
 // ---------- router ----------
 
 export default {
@@ -289,6 +308,10 @@ export default {
       if (request.method === "GET") return handleWebhookGet(request, env);
       if (request.method === "POST") return handleWebhookPost(request, env);
       return new Response("method not allowed", { status: 405 });
+    }
+
+    if ((url.pathname === "/privacy" || url.pathname === "/data-deletion") && request.method === "GET") {
+      return new Response(PRIVACY_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
 
     if (url.pathname === "/" && request.method === "GET") {
