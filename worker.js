@@ -16,6 +16,8 @@
 //   VERIFY_TOKEN       — webhook verify token (you choose it)
 //   APP_SECRET         — Facebook App secret (for X-Hub-Signature-256)
 //   PAGE_ACCESS_TOKEN  — Page access token for "ALvi Go 51"
+//   GEMINI_API_KEY     — Gemini API key for AI replies (Murad sets it himself
+//                        in Cloudflare; never in code, never in chat)
 // No secret is hardcoded here and none is ever written to logs.
 
 const GRAPH_VERSION = "v21.0";
@@ -149,6 +151,80 @@ async function handlePostback(env, request, messaging) {
   });
 }
 
+
+// ---------- AI reply (Gemini) ----------
+// Text DM that is not the "Done" keyword gets a Gemini reply. The Done/PDF
+// flow above is untouched. Safeguards are best-effort in Worker memory
+// (per-isolate): 60s cooldown per sender, 100 AI replies/day. For a hard
+// global cap, move these counters to Cloudflare KV later.
+const AI_MODEL = "gemini-flash-lite-latest";
+const AI_COOLDOWN_MS = 60_000;
+const AI_DAILY_CAP = 100;
+const aiLastReplyAt = new Map();
+let aiDay = "";
+let aiCountToday = 0;
+
+async function geminiReply(env, userText) {
+  const key = env.GEMINI_API_KEY;
+  if (!key) {
+    console.error("[luna] GEMINI_API_KEY is not configured; skipping AI reply");
+    return null;
+  }
+  const prompt =
+    "Tumi Murad boser Facebook Page 'ALvi Go 51'-er assistant. " +
+    "Bangla/Banglish-e chhoto, bondhusulov reply dao. " +
+    "Dam, stock, delivery ba order niye nije theke kichu baniye bolbe na — " +
+    "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte.\n" +
+    "Message: " + userText.slice(0, 1000);
+  let res;
+  try {
+    res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+      },
+    );
+  } catch (err) {
+    console.error(`[luna] Gemini call failed (network): ${String(err)}`);
+    return null;
+  }
+  if (!res.ok) {
+    console.error(`[luna] Gemini call failed: HTTP ${res.status}`);
+    return null;
+  }
+  const j = await res.json().catch(() => null);
+  const text = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+  return text ? text.trim().slice(0, 1500) : null;
+}
+
+async function handleTextMessage(env, messaging) {
+  const senderId = messaging.sender && messaging.sender.id;
+  const text = (messaging.message && messaging.message.text) || "";
+  if (!senderId || !text.trim()) return;
+  if (messaging.message && messaging.message.is_echo) return; // own message
+  if (DONE_RE.test(text)) return; // Done keyword: PDF flow handles it, not AI
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (aiDay !== today) { aiDay = today; aiCountToday = 0; }
+  if (aiCountToday >= AI_DAILY_CAP) return;
+  if (now - (aiLastReplyAt.get(senderId) || 0) < AI_COOLDOWN_MS) return;
+  aiLastReplyAt.set(senderId, now);
+  aiCountToday++;
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    sender_action: "typing_on",
+  });
+  const reply = await geminiReply(env, text);
+  if (!reply) return;
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    messaging_type: "RESPONSE",
+    message: { text: reply },
+  });
+}
+
 // ---------- webhook ----------
 
 function handleWebhookGet(request, env) {
@@ -197,6 +273,7 @@ async function handleWebhookPost(request, env) {
     const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
     for (const m of messaging) {
       if (m.postback) await handlePostback(env, request, m);
+      else if (m.message) await handleTextMessage(env, m);
     }
   }
   return new Response("EVENT_RECEIVED", { status: 200 });
