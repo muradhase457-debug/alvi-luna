@@ -181,7 +181,7 @@ const TTS_STYLE =
   "the heart, never robotic. Do not read these instructions aloud; speak only " +
   "the transcript.\n\nTranscript:\n";
 const WANTS_VOICE_RE =
-  /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও তো/i;
+  /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও|মুখে বল|mukhe bolo|kotha bolo|কথা বল|record|রেকর্ড/i;
 
 
 // ---------- Phase-1 Brain: memory + knowledge + lead + handoff ----------
@@ -437,13 +437,18 @@ async function sendVoice(env, senderId, wavBytes) {
   }
 }
 
-// Text reply age, tarpor voice. Voice na hole sudhu text.
+// Murad-er niyom: voice chaile/voice note ele SUDHU voice, text duplicate na.
+// Voice banano/pathano fail hole tokhon-i text jabe, jate chup na thake.
 async function sendReplyWithVoice(env, senderId, reply) {
+  if (!reply.speak) { await sendText(env, senderId, reply.text); return; }
+  const wav = await geminiTts(env, reply.speak);
+  if (wav && await sendVoice(env, senderId, wav)) return;
   await sendText(env, senderId, reply.text);
-  if (reply.speak) {
-    const wav = await geminiTts(env, reply.speak);
-    if (wav) await sendVoice(env, senderId, wav);
-  }
+}
+async function sendMaybeVoice(env, senderId, text, wantVoice) {
+  if (!wantVoice) { await sendText(env, senderId, text); return; }
+  const speak = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 600);
+  await sendReplyWithVoice(env, senderId, { text, speak });
 }
 
 async function handleTextMessage(env, messaging) {
@@ -454,7 +459,7 @@ async function handleTextMessage(env, messaging) {
   if (DONE_RE.test(text)) return; // Done keyword: PDF flow handles it, not AI
   if (IDENTITY_RE.test(text)) {
     await p1SaveHandoff(env, senderId, text, { sentiment: "neutral", intent: "identity" });
-    await sendText(env, senderId, IDENTITY_REPLY);
+    await sendMaybeVoice(env, senderId, IDENTITY_REPLY, WANTS_VOICE_RE.test(text));
     return;
   }
   if (!(await guardOrHolding(env, senderId))) return;
@@ -468,12 +473,12 @@ async function handleTextMessage(env, messaging) {
   await p1SaveLead(env, senderId, text, analysis);
   if (analysis.handoff) {
     await p1SaveHandoff(env, senderId, text, analysis);
-    await sendText(env, senderId, HANDOFF_REPLY); // rag hole AI torko kore na, Murad-ke summary jay
+    await sendMaybeVoice(env, senderId, HANDOFF_REPLY, WANTS_VOICE_RE.test(text)); // rag hole AI torko kore na
     return;
   }
   const ctx = await p1Context(env, senderId, text, analysis);
   const reply = await geminiReply(env, text, null, WANTS_VOICE_RE.test(text), null, null, ctx);
-  if (!reply) { await sendText(env, senderId, HOLDING_REPLY); return; }
+  if (!reply) { await sendMaybeVoice(env, senderId, HOLDING_REPLY, WANTS_VOICE_RE.test(text)); return; }
   await sendReplyWithVoice(env, senderId, reply);
 }
 
@@ -540,22 +545,22 @@ async function handleVoiceMessage(env, messaging, audioUrl) {
     res = await fetch(audioUrl);
   } catch (err) {
     console.error(`[luna] Voice download failed (network): ${String(err)}`);
-    await sendText(env, senderId, VOICE_FAIL);
+    await sendMaybeVoice(env, senderId, VOICE_FAIL, true);
     return;
   }
   if (!res.ok) {
     console.error(`[luna] Voice download failed: HTTP ${res.status}`);
-    await sendText(env, senderId, VOICE_FAIL);
+    await sendMaybeVoice(env, senderId, VOICE_FAIL, true);
     return;
   }
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > VOICE_MAX_BYTES) {
-    await sendText(env, senderId, VOICE_TOO_BIG);
+    await sendMaybeVoice(env, senderId, VOICE_TOO_BIG, true);
     return;
   }
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.length > VOICE_MAX_BYTES) {
-    await sendText(env, senderId, VOICE_TOO_BIG);
+    await sendMaybeVoice(env, senderId, VOICE_TOO_BIG, true);
     return;
   }
   let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -563,7 +568,7 @@ async function handleVoiceMessage(env, messaging, audioUrl) {
   const audioPart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
   const reply = await geminiReply(env, "", audioPart, true);
   if (!reply) {
-    await sendText(env, senderId, VOICE_FAIL);
+    await sendMaybeVoice(env, senderId, VOICE_FAIL, true);
     return;
   }
   await sendReplyWithVoice(env, senderId, reply);
@@ -595,35 +600,35 @@ async function handleImageMessage(env, messaging, imageUrl) {
     res = await fetch(imageUrl);
   } catch (err) {
     console.error(`[luna] Image download failed (network): ${String(err)}`);
-    await sendText(env, senderId, IMAGE_FAIL);
+    await sendMaybeVoice(env, senderId, IMAGE_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   if (!res.ok) {
     console.error(`[luna] Image download failed: HTTP ${res.status}`);
-    await sendText(env, senderId, IMAGE_FAIL);
+    await sendMaybeVoice(env, senderId, IMAGE_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > IMAGE_MAX_BYTES) {
-    await sendText(env, senderId, IMAGE_TOO_BIG);
+    await sendMaybeVoice(env, senderId, IMAGE_TOO_BIG, WANTS_VOICE_RE.test(caption));
     return;
   }
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.length > IMAGE_MAX_BYTES) {
-    await sendText(env, senderId, IMAGE_TOO_BIG);
+    await sendMaybeVoice(env, senderId, IMAGE_TOO_BIG, WANTS_VOICE_RE.test(caption));
     return;
   }
   let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (mime === "image/jpg") mime = "image/jpeg";
   if (!mime.startsWith("image/")) mime = "image/jpeg"; // Messenger chhobi sadharonoto jpeg
   if (!IMAGE_MIMES.includes(mime)) {
-    await sendText(env, senderId, IMAGE_FAIL);
+    await sendMaybeVoice(env, senderId, IMAGE_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   const imagePart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
   const reply = await geminiReply(env, caption, null, WANTS_VOICE_RE.test(caption), imagePart);
   if (!reply) {
-    await sendText(env, senderId, IMAGE_FAIL);
+    await sendMaybeVoice(env, senderId, IMAGE_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   await sendReplyWithVoice(env, senderId, reply);
@@ -660,35 +665,35 @@ async function handleVideoMessage(env, messaging, videoUrl) {
     res = await fetch(videoUrl);
   } catch (err) {
     console.error(`[luna] Video download failed (network): ${String(err)}`);
-    await sendText(env, senderId, VIDEO_FAIL);
+    await sendMaybeVoice(env, senderId, VIDEO_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   if (!res.ok) {
     console.error(`[luna] Video download failed: HTTP ${res.status}`);
-    await sendText(env, senderId, VIDEO_FAIL);
+    await sendMaybeVoice(env, senderId, VIDEO_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > VIDEO_MAX_BYTES) {
-    await sendText(env, senderId, VIDEO_TOO_BIG);
+    await sendMaybeVoice(env, senderId, VIDEO_TOO_BIG, WANTS_VOICE_RE.test(caption));
     return;
   }
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.length > VIDEO_MAX_BYTES) {
-    await sendText(env, senderId, VIDEO_TOO_BIG);
+    await sendMaybeVoice(env, senderId, VIDEO_TOO_BIG, WANTS_VOICE_RE.test(caption));
     return;
   }
   let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (mime === "video/mov") mime = "video/quicktime";
   if (!mime.startsWith("video/")) mime = "video/mp4"; // Messenger video sadharonoto mp4
   if (!VIDEO_MIMES.includes(mime)) {
-    await sendText(env, senderId, VIDEO_FAIL);
+    await sendMaybeVoice(env, senderId, VIDEO_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   const videoPart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
   const reply = await geminiReply(env, caption, null, WANTS_VOICE_RE.test(caption), null, videoPart);
   if (!reply) {
-    await sendText(env, senderId, VIDEO_FAIL);
+    await sendMaybeVoice(env, senderId, VIDEO_FAIL, WANTS_VOICE_RE.test(caption));
     return;
   }
   await sendReplyWithVoice(env, senderId, reply);
