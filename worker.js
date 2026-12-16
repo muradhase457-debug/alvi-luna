@@ -172,14 +172,17 @@ let aiCountToday = 0;
 // voice uttor bondho na hoy. Dui model-ei ek-i Sulafat gola + Dreamy style.
 const TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
 const TTS_VOICE = "Sulafat"; // Murad-er pochondo: Dreamy style
-const TTS_STYLE =
-  "Speak the Bengali transcript below as a sweet adult woman in a dreamy, soft, " +
-  "almost whispering voice, slow and gentle like a lullaby, full of tender emotion " +
-  "and quiet affection. Let the words float softly with delicate pauses, a faint " +
-  "smile in the voice, calm and enchanting. Clearly a grown woman, cute and " +
-  "mayabi in feeling but mature. Sound like a real person speaking lovingly from " +
-  "the heart, never robotic. Do not read these instructions aloud; speak only " +
-  "the transcript.\n\nTranscript:\n";
+// 2026-12-16 fix: lomba English style instruction spoken text-er sathe dile
+// TTS model majhe majhe instruction-tai pore fele (30s English voice).
+// Tai kono style prefix NA — sudhu khanti Bangla horofer chhoto uttor.
+function cleanSpeak(text){
+  let t=String(text||"").replace(/[A-Za-z]/g," ").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}#*_`~|<>]/gu," ").replace(/\s+/g," ").trim();
+  t=t.replace(/এম\s*ডি\s*অ্যাসিস্ট্যান্ট[।.!?\s]*$/,"").trim();
+  const parts=t.split(/[।.!?]+/).map(x=>x.trim()).filter(Boolean);
+  t=parts.slice(0,2).join("। "); if(t)t+="।";
+  if((t.match(/[\u0980-\u09FF]/g)||[]).length<10)t="আচ্ছা, আমি মুরাদ ভাইকে জানিয়ে দিচ্ছি।";
+  return t.slice(0,240).trim()+" এম ডি অ্যাসিস্ট্যান্ট।";
+}
 const WANTS_VOICE_RE =
   /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও|মুখে বল|mukhe bolo|kotha bolo|কথা বল|record|রেকর্ড/i;
 
@@ -222,7 +225,7 @@ async function p1SheetFacts(env,text){
   const url=env.KB_SHEET_CSV_URL||'https://docs.google.com/spreadsheets/d/1RTDqpuQGvl4QEp9x-B6KoO9F7JLRjDOBmAF35hiIEtE/export?format=csv&gid=0';
   try{
     if(Date.now()-kbSheetCache.at>300000){
-      const r=await fetch(url); if(r.ok){
+      const r=await fetch(url,{signal:AbortSignal.timeout(2000)}); if(r.ok){
         const csv=await r.text();
         kbSheetCache={at:Date.now(),rows:csv.split(/\r?\n/).slice(1).map(l=>l.split(',').map(c=>c.replace(/^"|"$/g,'').trim())).filter(c=>c.length>=3&&c[0]&&c[1]&&/^(public|yes|ha|হ্যাঁ|হা)$/i.test(c[2].trim()))};
       }
@@ -388,7 +391,7 @@ async function geminiTts(env, speakText) {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: TTS_STYLE + speakText }] }],
+            contents: [{ parts: [{ text: cleanSpeak(speakText) }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
@@ -461,7 +464,7 @@ async function sendVoice(env, senderId, wavBytes) {
 // Voice banano/pathano fail hole tokhon-i text jabe, jate chup na thake.
 async function sendReplyWithVoice(env, senderId, reply) {
   if (!reply.speak) { await sendText(env, senderId, reply.text); return; }
-  const wav = await geminiTts(env, /এম ডি অ্যাসিস্ট্যান্ট\s*$/.test(reply.speak) ? reply.speak : reply.speak + ' এম ডি অ্যাসিস্ট্যান্ট');
+  const wav = await geminiTts(env, reply.speak);
   if (wav && await sendVoice(env, senderId, wav)) return;
   await sendText(env, senderId, reply.text);
 }
