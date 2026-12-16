@@ -219,12 +219,12 @@ function p1Analyze(text){
 }
 let kbSheetCache={at:0,rows:[]};
 async function p1SheetFacts(env,text){
-  const url=env.KB_SHEET_CSV_URL; if(!url) return [];
+  const url=env.KB_SHEET_CSV_URL||'https://docs.google.com/spreadsheets/d/1RTDqpuQGvl4QEp9x-B6KoO9F7JLRjDOBmAF35hiIEtE/export?format=csv&gid=0';
   try{
     if(Date.now()-kbSheetCache.at>300000){
       const r=await fetch(url); if(r.ok){
         const csv=await r.text();
-        kbSheetCache={at:Date.now(),rows:csv.split(/\r?\n/).slice(1).map(l=>l.split(',').map(c=>c.replace(/^"|"$/g,'').trim())).filter(c=>c.length>=3&&c[0]&&c[1]&&/public/i.test(c[2]))};
+        kbSheetCache={at:Date.now(),rows:csv.split(/\r?\n/).slice(1).map(l=>l.split(',').map(c=>c.replace(/^"|"$/g,'').trim())).filter(c=>c.length>=3&&c[0]&&c[1]&&/^(public|yes|ha|হ্যাঁ|হা)$/i.test(c[2].trim()))};
       }
     }
   }catch{}
