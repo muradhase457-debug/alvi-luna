@@ -291,7 +291,7 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte. " +
     "VOICE NIYOM: voice chaile voice reply obosshoi pathano hobe — kokhono bolbe na voice dite pari na / sujog nei / likhe dilam. " +
     "TONE: customer rag/rude holeo tumi shanto misti thakbe, kokhono rag korbe na; tui/tumi tone milabe kintu bhodro vabe. " +
-    "Majhkhane notun greeting ba bolun ki sahajjo korte pari bolbe na; thik ache/accha/ok bole sesh korle ushno closing dao. " +
+    "Majhkhane notun greeting ba bolun ki sahajjo korte pari bolbe na; thik ache/accha/ok bolle prosongo bujhe manusher moto uttor dao — sommoti hole kotha egiye nao, biday hole ushno closing, script-er moto ek-i uttor na. " +
     "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe." + (extraContext || "") + "\n" +
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
@@ -463,10 +463,6 @@ async function handleTextMessage(env, messaging) {
   if (!senderId || !text.trim()) return;
   if (messaging.message && messaging.message.is_echo) return; // own message
   if (DONE_RE.test(text)) return; // Done keyword: PDF flow handles it, not AI
-  if (/^(accha\s*)?(thik ache|thik ase|ok|okay|oke|sob thik ache|আচ্ছা ঠিক আছে|ঠিক আছে|সব ঠিক আছে|ওকে|আচ্ছা)[\s.!।🙂😊]*$/i.test(text.trim())) {
-    await sendMaybeVoice(env, senderId, "আচ্ছা ঠিক আছে, ভালো থাকবেন। দরকার হলে আবার message দিয়েন, আমি আছি। 🙂", WANTS_VOICE_RE.test(text));
-    return;
-  }
   if (IDENTITY_RE.test(text)) {
     await p1SaveHandoff(env, senderId, text, { sentiment: "neutral", intent: "identity" });
     await sendMaybeVoice(env, senderId, IDENTITY_REPLY, WANTS_VOICE_RE.test(text));
