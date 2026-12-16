@@ -182,7 +182,7 @@ const TTS_STYLE =
 const WANTS_VOICE_RE =
   /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও তো/i;
 
-async function geminiReply(env, userText, audioPart, wantVoice) {
+async function geminiReply(env, userText, audioPart, wantVoice, imagePart, videoPart) {
   const key = env.GEMINI_API_KEY;
   if (!key) {
     console.error("[luna] GEMINI_API_KEY is not configured; skipping AI reply");
@@ -197,7 +197,27 @@ async function geminiReply(env, userText, audioPart, wantVoice) {
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
         "Voice-e ja bola hoyeche ta hubuhu tule dio na, sudhu sundor kore jobab dao."
-      : "Message: " + userText.slice(0, 1000)) +
+      : imagePart
+        ? "Niche ekta chhobi ache. Chhobita bhalo kore dekhe bujhe olpo kothay " +
+          "(2-4 line, boro rochona na) sundor kore sothik uttor dao — chhobite ki ache, " +
+          "ki kaje lage, seta sohoj kore bujhiye bolo. " +
+          (userText.trim()
+            ? "Manush chhobir sathe likheche: " + userText.slice(0, 1000) +
+              " — ei proshner-i uttor dao chhobi dekhe."
+            : "Manush kichu lekheni, tai chhobita ki setai sundor kore bolo.") +
+          " Chhobi bujhte na parle ba nischit na hole baniye bolbe na, sweekar korbe. " +
+          "Chhobir manush ke seta chenar chesta korbe na."
+        : videoPart
+          ? "Niche ekta video ache. Video-ta bhalo kore dekhe-shune bujhe olpo kothay " +
+            "(2-4 line, boro rochona na) sundor kore sothik uttor dao — video-te ki " +
+            "ghotche, ki kaje lage, seta sohoj kore bujhiye bolo. " +
+            (userText.trim()
+              ? "Manush video-r sathe likheche: " + userText.slice(0, 1000) +
+                " — ei proshner-i uttor dao video dekhe."
+              : "Manush kichu lekheni, tai video-te ki ache setai sundor kore bolo.") +
+            " Video bujhte na parle ba nischit na hole baniye bolbe na, sweekar korbe. " +
+            "Video-r manush ke seta chenar chesta korbe na."
+          : "Message: " + userText.slice(0, 1000)) +
     (wantVoice
       ? "\nReply-ta voice message-eo bola hobe. Sudhu ei JSON dao, ar kichu na: " +
         '{"reply":"likha reply","speak":"sei eki kotha Bangla horofe, emoji ba link chara, mukhe bolar moto kore"}'
@@ -209,7 +229,7 @@ async function geminiReply(env, userText, audioPart, wantVoice) {
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ parts: audioPart ? [{ text: prompt }, audioPart] : [{ text: prompt }] }] }),
+        body: JSON.stringify({ contents: [{ parts: (audioPart || imagePart || videoPart) ? [{ text: prompt }, audioPart || imagePart || videoPart] : [{ text: prompt }] }] }),
       },
     );
   } catch (err) {
@@ -428,6 +448,131 @@ async function handleVoiceMessage(env, messaging, audioUrl) {
   await sendReplyWithVoice(env, senderId, reply);
 }
 
+// Chhobi: image attachment ele Gemini dekhe olpo kothay uttor dey.
+// Caption thakle seta soho, caption-e voice chaile voice uttor-o jabe.
+// Size cap 8 MB — er boro hole alada reply. Cooldown/cap text AI-er sathei shared.
+const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+const IMAGE_TOO_BIG =
+  "Chhobita ektu boro hoye geche, dekhte parlam na. Chhoto kore abar pathao, ba likhe dao — ami achi. 🙂";
+const IMAGE_FAIL =
+  "Chhobita thikmoto dekhte parlam na. Abar ekbar pathao, ba likhe dao — ami achi. 🙂";
+// Gemini je chhobi format bujhe; er baire hole (jemon gif) fallback reply.
+const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+
+async function handleImageMessage(env, messaging, imageUrl) {
+  const senderId = messaging.sender && messaging.sender.id;
+  const caption = (messaging.message && messaging.message.text) || "";
+  if (!senderId || !imageUrl) return;
+  if (DONE_RE.test(caption)) return; // Done keyword: PDF flow handles it, not AI
+  if (!aiGuardOk(senderId)) return;
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    sender_action: "typing_on",
+  });
+  let res;
+  try {
+    res = await fetch(imageUrl);
+  } catch (err) {
+    console.error(`[luna] Image download failed (network): ${String(err)}`);
+    await sendText(env, senderId, IMAGE_FAIL);
+    return;
+  }
+  if (!res.ok) {
+    console.error(`[luna] Image download failed: HTTP ${res.status}`);
+    await sendText(env, senderId, IMAGE_FAIL);
+    return;
+  }
+  const declared = Number(res.headers.get("content-length") || 0);
+  if (declared > IMAGE_MAX_BYTES) {
+    await sendText(env, senderId, IMAGE_TOO_BIG);
+    return;
+  }
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length > IMAGE_MAX_BYTES) {
+    await sendText(env, senderId, IMAGE_TOO_BIG);
+    return;
+  }
+  let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (mime === "image/jpg") mime = "image/jpeg";
+  if (!mime.startsWith("image/")) mime = "image/jpeg"; // Messenger chhobi sadharonoto jpeg
+  if (!IMAGE_MIMES.includes(mime)) {
+    await sendText(env, senderId, IMAGE_FAIL);
+    return;
+  }
+  const imagePart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
+  const reply = await geminiReply(env, caption, null, WANTS_VOICE_RE.test(caption), imagePart);
+  if (!reply) {
+    await sendText(env, senderId, IMAGE_FAIL);
+    return;
+  }
+  await sendReplyWithVoice(env, senderId, reply);
+}
+
+// Video: video attachment ele Gemini dekhe-shune olpo kothay uttor dey.
+// Caption thakle seta soho, caption-e voice chaile voice uttor-o jabe.
+// Size cap 12 MB — Gemini inline-e mot request ~20 MB, base64-e video
+// ~1/3 boro hoy, tai 12 MB-i nirapod sima. Er boro hole alada reply.
+// Cooldown/cap text AI-er sathei shared.
+const VIDEO_MAX_BYTES = 12 * 1024 * 1024;
+const VIDEO_TOO_BIG =
+  "Video-ta ektu boro hoye geche, dekhte parlam na. Chhoto kore abar pathao, ba likhe dao — ami achi. 🙂";
+const VIDEO_FAIL =
+  "Video-ta thikmoto dekhte parlam na. Abar ekbar pathao, ba likhe dao — ami achi. 🙂";
+// Gemini je video format bujhe; er baire hole fallback reply.
+const VIDEO_MIMES = [
+  "video/mp4", "video/mpeg", "video/quicktime", "video/avi", "video/x-flv",
+  "video/mpg", "video/webm", "video/wmv", "video/3gpp",
+];
+
+async function handleVideoMessage(env, messaging, videoUrl) {
+  const senderId = messaging.sender && messaging.sender.id;
+  const caption = (messaging.message && messaging.message.text) || "";
+  if (!senderId || !videoUrl) return;
+  if (DONE_RE.test(caption)) return; // Done keyword: PDF flow handles it, not AI
+  if (!aiGuardOk(senderId)) return;
+  await graphPost(env, `/me/messages`, {
+    recipient: { id: senderId },
+    sender_action: "typing_on",
+  });
+  let res;
+  try {
+    res = await fetch(videoUrl);
+  } catch (err) {
+    console.error(`[luna] Video download failed (network): ${String(err)}`);
+    await sendText(env, senderId, VIDEO_FAIL);
+    return;
+  }
+  if (!res.ok) {
+    console.error(`[luna] Video download failed: HTTP ${res.status}`);
+    await sendText(env, senderId, VIDEO_FAIL);
+    return;
+  }
+  const declared = Number(res.headers.get("content-length") || 0);
+  if (declared > VIDEO_MAX_BYTES) {
+    await sendText(env, senderId, VIDEO_TOO_BIG);
+    return;
+  }
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length > VIDEO_MAX_BYTES) {
+    await sendText(env, senderId, VIDEO_TOO_BIG);
+    return;
+  }
+  let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (mime === "video/mov") mime = "video/quicktime";
+  if (!mime.startsWith("video/")) mime = "video/mp4"; // Messenger video sadharonoto mp4
+  if (!VIDEO_MIMES.includes(mime)) {
+    await sendText(env, senderId, VIDEO_FAIL);
+    return;
+  }
+  const videoPart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
+  const reply = await geminiReply(env, caption, null, WANTS_VOICE_RE.test(caption), null, videoPart);
+  if (!reply) {
+    await sendText(env, senderId, VIDEO_FAIL);
+    return;
+  }
+  await sendReplyWithVoice(env, senderId, reply);
+}
+
 // ---------- webhook ----------
 
 function handleWebhookGet(request, env) {
@@ -479,7 +624,11 @@ async function handleWebhookPost(request, env) {
       else if (m.message) {
         const atts = Array.isArray(m.message.attachments) ? m.message.attachments : [];
         const audio = atts.find((a) => a && a.type === "audio" && a.payload && a.payload.url);
+        const image = atts.find((a) => a && a.type === "image" && a.payload && a.payload.url);
+        const video = atts.find((a) => a && a.type === "video" && a.payload && a.payload.url);
         if (audio && !m.message.is_echo) await handleVoiceMessage(env, m, audio.payload.url);
+        else if (image && !m.message.is_echo) await handleImageMessage(env, m, image.payload.url);
+        else if (video && !m.message.is_echo) await handleVideoMessage(env, m, video.payload.url);
         else await handleTextMessage(env, m);
       }
     }
@@ -497,7 +646,7 @@ const PRIVACY_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"
 <h2>What we receive</h2>
 <p>When you message our Facebook Page, Meta sends us your message text, your Page-scoped ID (PSID), and basic profile information available through the Messenger Platform (such as your name). When you comment "Done" on a post, we receive that comment so we can send you the promised free file.</p>
 <h2>How we use it</h2>
-<p>We use this information only to reply to your message, answer questions about our content and products, and deliver files you requested. Replies may be generated with the help of an AI service (Google Gemini); your message text is sent to that service only to produce the reply.</p>
+<p>We use this information only to reply to your message, answer questions about our content and products, and deliver files you requested. Replies may be generated with the help of an AI service (Google Gemini); your message text, and any voice note, photo or video you send us, is sent to that service only to produce the reply.</p>
 <h2>What we do not do</h2>
 <p>We do not sell your data. We do not send marketing messages to people who have not messaged us first. We do not store your messages in our own database beyond short-term technical logs needed to operate the service.</p>
 <h2>Data deletion</h2>
