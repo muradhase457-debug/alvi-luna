@@ -172,9 +172,11 @@ let aiCountToday = 0;
 // voice uttor bondho na hoy. Dui model-ei ek-i Sulafat gola + Dreamy style.
 const TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
 const TTS_VOICE = "Sulafat"; // Murad-er pochondo: Dreamy style
-// 2026-12-16 fix: lomba English style instruction spoken text-er sathe dile
-// TTS model majhe majhe instruction-tai pore fele (30s English voice).
-// Tai kono style prefix NA — sudhu khanti Bangla horofer chhoto uttor.
+// 2026-12-16 Dreamy restore: style prefix chara Sulafat default gola
+// korkosh shonay (Murad report). Murad-er pochonder exact Dreamy style
+// ferot, chhoto + porishkar delimiter soho; sample transcript-e jachai
+// kora je instruction pore fele na, gola soft/gentle ashe.
+const DREAMY_STYLE = "Read the following Bengali text aloud exactly as written, word for word, adding nothing and changing nothing. Voice: a soft, sweet adult woman, dreamy and gentle, calm, natural conversational pacing, not too slow, tender emotion, quiet affection, a faint smile in the voice, delicate pauses. Clearly a grown woman, like a real person speaking from the heart, not a robot.\n\nText to read:\n";
 function cleanSpeak(text){
   let t=String(text||"").replace(/[A-Za-z]/g," ").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}#*_`~|<>]/gu," ").replace(/\s+/g," ").trim();
   t=t.replace(/এম\s*ডি\s*অ্যাসিস্ট্যান্ট[।.!?\s]*$/,"").trim();
@@ -395,7 +397,7 @@ async function geminiTts(env, speakText) {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: cleanSpeak(speakText) }] }],
+            contents: [{ parts: [{ text: DREAMY_STYLE + cleanSpeak(speakText) }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
