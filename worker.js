@@ -303,11 +303,11 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
   const prompt =
     "Tumi Murad boser Facebook Page 'ALvi Go 51'-er assistant. " +
     "Bangla/Banglish-e chhoto, misti, bondhusulov reply dao. " +
-    "Manush jevabe boleche (tui/tumi/apni, Bangla ba Banglish) sevabei miliye bolo. " +
+    "Sob somoy apni kore, norom misti sure bolo. Tui/toke/re kokhono na, manush tui bolleo na. Bangla ba Banglish jeta te boleche sei bhashay bolo. " +
     "Dam, stock, delivery ba order niye nije theke kichu baniye bolbe na — " +
     "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte. " +
     "VOICE NIYOM: voice chaile voice reply obosshoi pathano hobe — kokhono bolbe na voice dite pari na / sujog nei / likhe dilam. " +
-    "TONE: customer rag/rude holeo tumi shanto misti thakbe, kokhono rag korbe na; tui/tumi tone milabe kintu bhodro vabe. " +
+    "TONE: customer rag/rude holeo shanto misti thakbe, kokhono rag korbe na; sob somoy apni kore bhodro vabe bolo. " +
     "Majhkhane notun greeting ba bolun ki sahajjo korte pari bolbe na; thik ache/accha/ok bolle prosongo bujhe manusher moto uttor dao — sommoti hole kotha egiye nao, biday hole ushno closing, script-er moto ek-i uttor na. " +
     "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe." + (extraContext || "") + "\n" +
     (audioPart
@@ -813,7 +813,7 @@ async function geminiComment(env, text, mediaPart, mediaKind) {
     "KHARAP comment hole hide: gali-galaaj, opoman, hate, sexual kotha, spam/scam/link " +
     "prochar, humki. Sadharon somalochona ba opochondo kharap na — tokhon bhodro reply dao.\n" +
     "Bhalo/sadharon comment hole Bangla/Banglish-e chhoto (1-3 line), misti, sundor reply dao. " +
-    "Manush jevabe boleche (tui/tumi/apni, Bangla ba Banglish) sevabei miliye bolo. " +
+    "Sob somoy apni kore, norom misti sure bolo. Tui/toke/re kokhono na, manush tui bolleo na. Bangla ba Banglish jeta te boleche sei bhashay bolo. " +
     "Dam, stock, delivery ba order niye baniye bolbe na — bolbe Murad confirm kore janabe. " +
     "PDF chaile bolbe 'Done' comment korte. Reply-te signature likhbe na, ota pore jog hobe.\n" +
     (mediaPart
@@ -918,7 +918,8 @@ function handleWebhookGet(request, env) {
   return new Response("verification failed", { status: 403 });
 }
 
-async function handleWebhookPost(request, env) {
+const seenMids=new Map();
+async function handleWebhookPost(request, env, ctx) {
   const secret = env.APP_SECRET;
   if (!secret) {
     console.error("[luna] APP_SECRET is not configured; refusing webhook POST");
@@ -937,7 +938,12 @@ async function handleWebhookPost(request, env) {
     return new Response("bad json", { status: 400 });
   }
   if (payload.object !== "page") return new Response("EVENT_RECEIVED", { status: 200 });
-
+  const work = processWebhookPayload(env, payload).catch(e=>console.error("[luna] webhook process",String(e)));
+  if (ctx && ctx.waitUntil) { ctx.waitUntil(work); return new Response("EVENT_RECEIVED", { status: 200 }); }
+  await work;
+  return new Response("EVENT_RECEIVED", { status: 200 });
+}
+async function processWebhookPayload(env, payload) {
   const entries = Array.isArray(payload.entry) ? payload.entry : [];
   for (const entry of entries) {
     // Feed events: comments on Page posts.
@@ -955,8 +961,10 @@ async function handleWebhookPost(request, env) {
       }
     }
     // Messaging events: postback taps on our button.
-    const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
+    const messaging = [...(Array.isArray(entry.messaging)?entry.messaging:[]), ...(Array.isArray(entry.standby)?entry.standby:[])];
     for (const m of messaging) {
+      const mid = m.message && m.message.mid;
+      if (mid) { if (seenMids.has(mid)) continue; seenMids.set(mid, Date.now()); if (seenMids.size>500) seenMids.delete(seenMids.keys().next().value); }
       if (m.postback) await xrayRun(env, { channel: "messenger", type: "postback", senderId: m.sender && m.sender.id, text: (m.postback && m.postback.payload) || "" }, () => handlePostback(env, request, m));
       else if (m.message) {
         const atts = Array.isArray(m.message.attachments) ? m.message.attachments : [];
@@ -2158,7 +2166,7 @@ export default {
 
     if (url.pathname === "/webhook/facebook") {
       if (request.method === "GET") return handleWebhookGet(request, env);
-      if (request.method === "POST") return handleWebhookPost(request, env);
+      if (request.method === "POST") return handleWebhookPost(request, env, ctx);
       return new Response("method not allowed", { status: 405 });
     }
 
