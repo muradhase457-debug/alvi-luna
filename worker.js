@@ -220,19 +220,18 @@ function p1Analyze(text){
   return { intent, sentiment, handoff: sentiment === "angry",
            lead: intent === "order" || intent === "price" };
 }
-let kbSheetCache={at:0,rows:[]};
-async function p1SheetFacts(env,text){
-  const url=env.KB_SHEET_CSV_URL||'https://docs.google.com/spreadsheets/d/1RTDqpuQGvl4QEp9x-B6KoO9F7JLRjDOBmAF35hiIEtE/export?format=csv&gid=0';
-  try{
-    if(Date.now()-kbSheetCache.at>300000){
-      const r=await fetch(url,{signal:AbortSignal.timeout(2000)}); if(r.ok){
-        const csv=await r.text();
-        kbSheetCache={at:Date.now(),rows:csv.split(/\r?\n/).slice(1).map(l=>l.split(',').map(c=>c.replace(/^"|"$/g,'').trim())).filter(c=>c.length>=3&&c[0]&&c[1]&&/^(public|yes|ha|হ্যাঁ|হা)$/i.test(c[2].trim()))};
-      }
-    }
-  }catch{}
+// LOCAL NOTE FACTS (2026-12-16, Murad-er siddhanto): Google Sheet fetch
+// puropuri bondho. Murad-er personal tothyo ekhon ei embedded note theke
+// ashe (WhatsApp knowledge-note.txt-r hubuhu eki tothyo). Murad notun note
+// dile ekhane line jog kore push korte hobe. Shudhu Yes tothyoi ache ekhane.
+const NOTE_FACTS=[
+  ["মুরাদের বাসা কোথায়?","কাকিনীবাগ - রূপগঞ্জ - নারায়ণগঞ্জে"],
+  ["কোথায় বা কি কাজ করে ?","Pran RFL Company তে DPL STORE এ কাজ করেন"],
+];
+function p1NoteFacts(text){
   const t=String(text||'').toLowerCase();
-  return kbSheetCache.rows.filter(c=>c[0].toLowerCase().split(/[\s/]+/).some(w=>w.length>2&&t.includes(w))).map(c=>c[0]+': '+c[1]).slice(0,3);
+  if(!t||/murad|মুরাদ/.test(t)) return NOTE_FACTS.map(c=>c[0]+': '+c[1]);
+  return NOTE_FACTS.filter(c=>c[0].toLowerCase().split(/[\s/]+/).some(w=>w.length>2&&t.includes(w))).map(c=>c[0]+': '+c[1]).slice(0,3);
 }
 function p1Knowledge(text){
   const t = String(text||"").toLowerCase();
@@ -275,7 +274,7 @@ async function p1SaveHandoff(env, senderId, text, analysis){
 }
 async function p1Context(env, senderId, text, analysis){
   const mem = await p1MemoryLoad(env, senderId);
-  const facts = [...await p1SheetFacts(env,text), ...p1Knowledge(text)];
+  const facts = [...p1NoteFacts(text), ...p1Knowledge(text)];
   let ctx = "";
   if (mem && mem.count > 0) ctx += "\nEi customer ageo " + mem.count + "bar message koreche, sesh topic chilo " + (mem.lastIntent||"general") + ". Porichito manush-er moto apon kore kotha bolo, kintu ager kotha baniye bolbe na.";
   if (facts.length) ctx += "\nSothik tothyo (er baire baniye bolbe na): " + facts.join(" ");
@@ -309,7 +308,9 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     "VOICE NIYOM: voice chaile voice reply obosshoi pathano hobe — kokhono bolbe na voice dite pari na / sujog nei / likhe dilam. " +
     "TONE: customer rag/rude holeo shanto misti thakbe, kokhono rag korbe na; sob somoy apni kore bhodro vabe bolo. " +
     "Majhkhane notun greeting ba bolun ki sahajjo korte pari bolbe na; thik ache/accha/ok bolle prosongo bujhe manusher moto uttor dao — sommoti hole kotha egiye nao, biday hole ushno closing, script-er moto ek-i uttor na. " +
-    "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe." + (extraContext || "") + "\n" +
+    "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe. " +
+    "SADHARON GYAN: Tumi purno khomotar AI assistant. Jekono proshno ba kaj — gona, hisab, lekha, onubad, poramorsho, sadharon gyan, chhobi/video/voice bujha — nijer gyan-buddhi diye nijei shoja sothik uttor dao. Egulor jonno note ba Murad-er confirm lagbe na, kokhono eriye jabe na. Note shudhu Murad-er byaktigoto tothyer jonno; dam/stock/delivery Murad confirm korbe. " +
+    (extraContext ? extraContext : "\nMurad-er note theke sothik tothyo (Murad niye proshne ei tothyoi bolo, baniye na): " + NOTE_FACTS.map(c=>c[0]+": "+c[1]).join(" | ")) + "\n" +
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
         "Voice-e ja bola hoyeche ta hubuhu tule dio na, sudhu sundor kore jobab dao."
@@ -318,8 +319,10 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
           "(2-4 line, boro rochona na) sundor kore sothik uttor dao — chhobite ki ache, " +
           "ki kaje lage, seta sohoj kore bujhiye bolo. " +
           (userText.trim()
-            ? "Manush chhobir sathe likheche: " + userText.slice(0, 1000) +
-              " — ei proshner-i uttor dao chhobi dekhe."
+            ? "Manush chhobir sathe likheche: \"" + userText.slice(0, 1000) +
+              "\" — prothom line-ei ei proshner SHOJA niridisto uttor dao, sadharon bornona na. " +
+              "Gona proshno (kotojon manush/koyta jinish) hole prottek dol alada kore gune jog kore mot songkhya prothome bolo, dol onujayi bhenge dao, jogfol milte hobe; osposhto kotha na. " +
+              "Haate lekha songkhya thakle prottekta pore jogfol chaile hisab kore dao; pichoner page-er halka ulto lekha ignore koro."
             : "Manush kichu lekheni, tai chhobita ki setai sundor kore bolo.") +
           " Chhobi bujhte na parle ba nischit na hole baniye bolbe na, sweekar korbe. " +
           "Chhobir manush ke seta chenar chesta korbe na."
