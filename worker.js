@@ -881,7 +881,7 @@ async function xrayApi(request, env) {
   return Response.json({ traces: await xrayTraces(env), kv: !!env.XRAY_KV,
     status: { messenger: "LIVE", whatsapp: "OFF", comment: "OFF (App Review)" } });
 }
-function xrayPage(env) {
+function xrayPage(env) { // exact space design v3 + KV
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MURAD AGENT — X-RAY LIVE</title>
