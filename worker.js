@@ -573,6 +573,187 @@ async function handleVideoMessage(env, messaging, videoUrl) {
   await sendReplyWithVoice(env, senderId, reply);
 }
 
+// ---------- Page comment AI (post/video comment reply + hide) ----------
+// Keu Page-er post/video-te comment korle AI sundor reply dey, seshe
+// signature "- MD Assistant". Kharap comment (gali, hate, sexual, spam/scam,
+// humki) hole reply na diye hide kore dey. Sadharon somalochona hide hobe na,
+// bhodro reply jabe. "Done" comment-e AI na — Done/PDF flow-i cholbe.
+// Nijer Page-er comment-e (AI-er nijer reply shoho) kichu hobe na, loop na.
+// Comment reply/hide-er jonno Page token-e pages_manage_engagement ar
+// comment porar jonno pages_read_user_content permission lagbe.
+const COMMENT_SIGNATURE = "- MD Assistant";
+const COMMENT_COOLDOWN_MS = 15_000;
+const commentLastReplyAt = new Map();
+
+function commentGuardOk(fromId) {
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (aiDay !== today) { aiDay = today; aiCountToday = 0; }
+  if (aiCountToday >= AI_DAILY_CAP) return false; // DM AI-er sathe shared cap
+  if (now - (commentLastReplyAt.get(fromId) || 0) < COMMENT_COOLDOWN_MS) return false;
+  commentLastReplyAt.set(fromId, now);
+  aiCountToday++;
+  return true;
+}
+
+async function graphGet(env, path) {
+  const token = env.PAGE_ACCESS_TOKEN;
+  if (!token) return null;
+  try {
+    const res = await fetch(
+      `${GRAPH_BASE}${path}?access_token=${encodeURIComponent(token)}`,
+    );
+    if (!res.ok) {
+      console.error(`[luna] Graph GET ${path} failed: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+      return null;
+    }
+    return await res.json().catch(() => null);
+  } catch (err) {
+    console.error(`[luna] Graph GET failed (network): ${path} — ${String(err)}`);
+    return null;
+  }
+}
+
+// Comment-er chhobi/video attachment Graph theke ano (webhook-e url nao thakte pare).
+async function fetchCommentMedia(env, commentId) {
+  const data = await graphGet(
+    env,
+    `/${commentId}?fields=${encodeURIComponent("attachment{type,media{image{src},source},url,title,description}")}`,
+  );
+  const att = data && data.attachment;
+  if (!att) return null;
+  const type = String(att.type || "").toLowerCase();
+  const media = att.media || {};
+  if (type.includes("video") && media.source) {
+    return { kind: "video", url: media.source };
+  }
+  const imgSrc = media.image && media.image.src;
+  if (imgSrc) return { kind: "image", url: imgSrc };
+  return null;
+}
+
+async function downloadMediaPart(url, kind) {
+  const maxBytes = kind === "video" ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES;
+  const mimes = kind === "video" ? VIDEO_MIMES : IMAGE_MIMES;
+  let res;
+  try {
+    res = await fetch(url);
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  if (Number(res.headers.get("content-length") || 0) > maxBytes) return null;
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (!buf.length || buf.length > maxBytes) return null;
+  let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (mime === "image/jpg") mime = "image/jpeg";
+  if (mime === "video/mov") mime = "video/quicktime";
+  if (!mimes.includes(mime)) mime = kind === "video" ? "video/mp4" : "image/jpeg";
+  return { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
+}
+
+// Gemini diye comment bichar: {action:"reply",reply:"..."} ba {action:"hide"}.
+async function geminiComment(env, text, mediaPart, mediaKind) {
+  const key = env.GEMINI_API_KEY;
+  if (!key) return null;
+  const prompt =
+    "Tumi Murad boser Facebook Page 'ALvi Go 51'-er assistant. Page-er post/video-te " +
+    "keu comment koreche. Comment-ta pore siddhanto nao.\n" +
+    "KHARAP comment hole hide: gali-galaaj, opoman, hate, sexual kotha, spam/scam/link " +
+    "prochar, humki. Sadharon somalochona ba opochondo kharap na — tokhon bhodro reply dao.\n" +
+    "Bhalo/sadharon comment hole Bangla/Banglish-e chhoto (1-3 line), misti, sundor reply dao. " +
+    "Manush jevabe boleche (tui/tumi/apni, Bangla ba Banglish) sevabei miliye bolo. " +
+    "Dam, stock, delivery ba order niye baniye bolbe na — bolbe Murad confirm kore janabe. " +
+    "PDF chaile bolbe 'Done' comment korte. Reply-te signature likhbe na, ota pore jog hobe.\n" +
+    (mediaPart
+      ? "Comment-e ekta " + (mediaKind === "video" ? "video" : "chhobi") +
+        " ache, seta dekhe upojukto sundor reply dao. Manush ke seta chenar chesta korbe na. "
+      : "") +
+    "Comment: " + (text ? text.slice(0, 1000) : "(likha nai, sudhu media/sticker)") +
+    '\nSudhu ei JSON dao, ar kichu na: {"action":"reply","reply":"..."} ba {"action":"hide"}';
+  let res;
+  try {
+    res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ parts: mediaPart ? [{ text: prompt }, mediaPart] : [{ text: prompt }] }],
+        }),
+      },
+    );
+  } catch (err) {
+    console.error(`[luna] Gemini comment call failed (network): ${String(err)}`);
+    return null;
+  }
+  if (!res.ok) {
+    console.error(`[luna] Gemini comment call failed: HTTP ${res.status}`);
+    return null;
+  }
+  const j = await res.json().catch(() => null);
+  const raw = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!raw) return null;
+  try {
+    const m = raw.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(m ? m[0] : raw);
+    if (parsed && parsed.action === "hide") return { action: "hide" };
+    if (parsed && parsed.action === "reply" && parsed.reply) {
+      return { action: "reply", reply: String(parsed.reply).trim().slice(0, 1000) };
+    }
+  } catch {
+    // JSON na hole niche fallback: lekha-tai reply
+  }
+  const text2 = raw.trim().slice(0, 1000);
+  return text2 ? { action: "reply", reply: text2 } : null;
+}
+
+async function handleAiComment(env, entry, value) {
+  const commentId = value.comment_id;
+  const text = (value.message || "").trim();
+  const fromId = value.from && value.from.id;
+  if (!commentId || !fromId) return;
+  if (String(fromId) === String(entry.id)) return; // nijer Page-er comment: loop na
+  if (text.includes(COMMENT_SIGNATURE)) return; // AI-er nijer reply
+  if (DONE_RE.test(text)) return; // Done: PDF flow, AI reply na
+  if (!commentGuardOk(String(fromId))) return;
+
+  // Chhobi/video comment hole media dekhe reply. Webhook-e url thakle seta,
+  // na thakle Graph theke attachment ano. Media na paoa gele likha diyei reply.
+  let mediaPart = null;
+  let mediaKind = null;
+  const hookUrl = value.photo || value.video || null;
+  if (hookUrl) {
+    mediaKind = value.video ? "video" : "image";
+    mediaPart = await downloadMediaPart(hookUrl, mediaKind);
+  }
+  if (!mediaPart && !text) {
+    const media = await fetchCommentMedia(env, commentId);
+    if (media) {
+      mediaKind = media.kind;
+      mediaPart = await downloadMediaPart(media.url, media.kind);
+    }
+  }
+  if (!text && !mediaPart) {
+    // Sticker/gif jatiyo comment: chhoto sundor reply.
+    await graphPost(env, `/${commentId}/comments`, {
+      message: `Dhonnobad! ❤️\n${COMMENT_SIGNATURE}`,
+    });
+    return;
+  }
+
+  const verdict = await geminiComment(env, text, mediaPart, mediaKind);
+  if (!verdict) return; // Gemini fail hole chup, bhul reply/hide na
+  if (verdict.action === "hide") {
+    await graphPost(env, `/${commentId}`, { is_hidden: true });
+    return;
+  }
+  const reply = verdict.reply.replace(/\s*-?\s*MD Assistant\s*$/i, "").trim();
+  await graphPost(env, `/${commentId}/comments`, {
+    message: `${reply}\n${COMMENT_SIGNATURE}`,
+  });
+}
+
 // ---------- webhook ----------
 
 function handleWebhookGet(request, env) {
@@ -614,8 +795,13 @@ async function handleWebhookPost(request, env) {
       if (change.field !== "feed") continue;
       const v = change.value || {};
       if (v.item !== "comment" || v.verb !== "add") continue;
-      if (v.parent_id) continue; // reply to another comment, not first-level
-      await handleComment(env, v);
+      // parent_id top-level comment-e post_id-i hoy; onno hole reply comment.
+      if (DONE_RE.test(v.message || "")) {
+        if (v.parent_id && v.parent_id !== v.post_id) continue; // Done sudhu top-level-e
+        await handleComment(env, v); // Done/PDF flow, AI reply na
+      } else {
+        await handleAiComment(env, entry, v);
+      }
     }
     // Messaging events: postback taps on our button.
     const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
@@ -644,7 +830,7 @@ const PRIVACY_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"
 <h1>Privacy Policy</h1><p>Last updated: 15 December 2026</p>
 <p>This policy covers the Facebook Page "ALvi Go 51" and its Messenger assistant "Alvi Luna", operated by MD Murad (Bangladesh).</p>
 <h2>What we receive</h2>
-<p>When you message our Facebook Page, Meta sends us your message text, your Page-scoped ID (PSID), and basic profile information available through the Messenger Platform (such as your name). When you comment "Done" on a post, we receive that comment so we can send you the promised free file.</p>
+<p>When you message our Facebook Page, Meta sends us your message text, your Page-scoped ID (PSID), and basic profile information available through the Messenger Platform (such as your name). When you comment "Done" on a post, we receive that comment so we can send you the promised free file. When you comment on our posts or videos, we receive that comment (including any photo or video in it) so our assistant can reply to it or hide abusive comments.</p>
 <h2>How we use it</h2>
 <p>We use this information only to reply to your message, answer questions about our content and products, and deliver files you requested. Replies may be generated with the help of an AI service (Google Gemini); your message text, and any voice note, photo or video you send us, is sent to that service only to produce the reply.</p>
 <h2>What we do not do</h2>
