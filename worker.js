@@ -1263,6 +1263,16 @@ background-image:radial-gradient(900px 520px at 50% -60px,rgba(47,155,255,.34),t
 footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.34em;color:var(--dim);margin-top:30px;text-transform:uppercase}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+
+/* ===== MD Model 3D Office (boss-er GLB) ===== */
+#mdOffice3d{position:relative;border-radius:14px;overflow:hidden;background:#dfe9e4;min-height:340px;margin-top:14px}
+#mdOffice3d canvas{display:block;width:100%}
+#mdOfficeOverlay{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(3,10,23,.86);border:1px solid var(--border);border-radius:10px;padding:10px 14px;transition:opacity .6s;pointer-events:none;font-size:14px}
+.mdbar{height:8px;background:#0a1a30;border-radius:99px;overflow:hidden;margin-top:8px}
+#mdOfficeBar{height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--cyan));transition:width .4s}
+.officebtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.officebtns button{background:#0a2c4d;color:#fff;border:1px solid var(--blue);border-radius:9px;padding:10px 16px;font-family:inherit;font-weight:700;cursor:pointer}
+#mdOfficeBubble{background:rgba(10,44,77,.55);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-top:12px;line-height:1.6}
 /* ===== Multi-Agent Team: MD Model + laptop agents ===== */
 .teamwrap{margin-top:16px}
 .mother{display:grid;grid-template-columns:1fr;gap:14px;align-items:center}
@@ -1307,6 +1317,17 @@ footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;le
 <div class="pill" id="pill">X-RAY LIVE · MESSENGER ON · WHATSAPP OFF</div>
 <p class="sub">Message ashle vitore ki hoy — AI kivabe pore, bujhe, voice banay, reply pathay, ar kothay atke jay — sob ekhane live dekho.</p>
 </header>
+<section class="frame" id="officeSection">
+<div class="fhead"><span>🏢 <b>MD MODEL 3D OFFICE — BOSS-ER MODEL, DESIGN ONUJAYI</b></span><span>LIVE</span></div>
+<div id="mdOffice3d"><div id="mdOfficeOverlay"><div id="mdOfficeStatus">Office sajano hocche…</div><div class="mdbar"><div id="mdOfficeBar"></div></div></div></div>
+<div class="officebtns">
+<button onclick="mdOfficeView('all')">🏢 Full office</button>
+<button onclick="mdOfficeView('md')">👑 MD Model</button>
+<button onclick="mdOfficeView('team')">🧑‍💻 Agent team</button>
+</div>
+<div id="mdOfficeBubble">Boss, ami MD Model. Amar 8 agent-ke ami sobsomoy nojore rakhchi — ke kaj korche, ke ghumacche, kothay atkalo, sob ami jani.</div>
+<p class="hint" style="margin-top:10px">Drag kore office ghurao, scroll/pinch-e zoom. Prottek agent-er laptop screen-e live status — asol trace theke, banano na.</p>
+</section>
 <section class="frame teamwrap" id="teamSection">
 <div class="fhead"><span>👑 <b>MULTI-AGENT TEAM — MD MODEL + 8 AGENT 24/7</b></span><span id="teamClock">LIVE</span></div>
 <div class="mother" style="margin-top:14px">
@@ -1711,6 +1732,317 @@ try{
  addEventListener("resize",function(){cam.aspect=box.clientWidth/300;cam.updateProjectionMatrix();ren.setSize(box.clientWidth,300)});
 }catch(e){document.getElementById("luna3d").innerHTML='<div style="padding:40px;text-align:center;font-size:80px">👑</div>';}
 })();
+</script>
+<script>window.MD_GLB_BASE="https://cdn.jsdelivr.net/gh/muradhase457-debug/alvi-luna@main/assets/";window.MD_API_BASE="";</script>
+<script>
+/* MD Model 3D Office — boss-er nijer GLB model + design chhobi onujayi.
+   GLB_BASE: jekhane optimized GLB gulo ache. */
+(function(){
+"use strict";
+var GLB_BASE = window.MD_GLB_BASE || "assets/";
+var FILES = {
+  model:"mita_miside_free_3_c5yn.glb", modelChair:"office_chair__1.glb",
+  agentChair:"office_chair.glb", office:"modern_office_4_ttzy.glb",
+  scan:"3d_scan_man_1_0_t4d1.glb", indian:"indian_man_1_z30f.glb", fbi:"fbi__cs2_agent_model_no1_2_x822.glb"
+};
+var AGENTS=[
+ {name:"Agent (Messenger) 24/7",file:"scan",icon:"💬"},
+ {name:"Agent (Voice) 24/7",file:"scan",icon:"🎙️"},
+ {name:"Agent (Photo/Video) 24/7",file:"indian",icon:"📷"},
+ {name:"Agent (Comment) 24/7",file:"fbi",icon:"🗨️"},
+ {name:"Agent (WhatsApp) 24/7",file:"scan",icon:"📱"},
+ {name:"Agent (Stock MG7) 24/7",file:"indian",icon:"📦"},
+ {name:"Agent (PR/IR) 24/7",file:"fbi",icon:"🧾"},
+ {name:"Agent (Watchman) 24/7",file:"fbi",icon:"🛡️"}
+];
+function el(id){return document.getElementById(id);}
+var wrap=el("mdOffice3d"); if(!wrap) return;
+var statusEl=el("mdOfficeStatus"), barEl=el("mdOfficeBar");
+function setStatus(t,p){ if(statusEl)statusEl.textContent=t; if(barEl&&p!=null)barEl.style.width=p+"%"; }
+if(!window.WebGLRenderingContext){ setStatus("Boss, ei phone-e 3D office khulche na — niche team list-e sob live ache."); return; }
+
+var THREE,GLTFLoader,MeshoptDecoder,OrbitControls,SkeletonUtils;
+function loadLibs(){
+  var base=window.MD_THREE_BASE||"https://cdn.jsdelivr.net/npm/three@0.160.0/";
+  var map={imports:{three:base+"build/three.module.js","three/addons/":base+"examples/jsm/"}};
+  var s=document.createElement("script");s.type="importmap";s.textContent=JSON.stringify(map);document.head.appendChild(s);
+  return import("three").then(function(m){THREE=m;
+    return Promise.all([import("three/addons/loaders/GLTFLoader.js"),import("three/addons/libs/meshopt_decoder.module.js"),import("three/addons/controls/OrbitControls.js"),import("three/addons/utils/SkeletonUtils.js")]);
+  }).then(function(r){GLTFLoader=r[0].GLTFLoader;MeshoptDecoder=r[1].MeshoptDecoder;OrbitControls=r[2].OrbitControls;SkeletonUtils=r[3];});
+}
+
+var scene,camera,renderer,controls,mixers=[],labels=[],laptopScreens=[],agentState={},motherSummary="",clockT=0;
+var raycaster,pointer;
+function canvasTex(w,h,draw){var c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return {tex:t,canvas:c,redraw:function(){draw(c.getContext("2d"),w,h);t.needsUpdate=true;}};}
+function labelSprite(text,sub,color){
+  var ct=canvasTex(512,128,function(x,w,h){
+    x.clearRect(0,0,w,h);x.fillStyle="rgba(4,18,36,.88)";
+    x.beginPath();x.roundRect(6,14,w-12,h-28,22);x.fill();
+    x.strokeStyle=color||"#22d3ee";x.lineWidth=4;x.stroke();
+    x.fillStyle="#fff";x.font="700 40px Hind Siliguri,system-ui";x.textAlign="center";x.fillText(text,w/2,sub?58:76);
+    if(sub){x.fillStyle=color||"#22d3ee";x.font="600 30px IBM Plex Mono,monospace";x.fillText(sub,w/2,98);}
+  });
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:ct.tex,transparent:true,depthWrite:false}));
+  sp.scale.set(1.9,.475,1);return sp;
+}
+function box(w,h,d,color,x,y,z,ry,mat){
+  var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||new THREE.MeshStandardMaterial({color:color,roughness:.75,metalness:.05}));
+  m.position.set(x,y,z);if(ry)m.rotation.y=ry;m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;
+}
+function buildRoom(){
+  scene.background=new THREE.Color(0xdfe9e4);
+  scene.fog=new THREE.Fog(0xdfe9e4,26,60);
+  var floor=new THREE.Mesh(new THREE.CircleGeometry(17,64),new THREE.MeshStandardMaterial({color:0xcfd4cd,roughness:.9}));
+  floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+  // glass wall right/back with greenery outside (design chhobir moto)
+  var green=canvasTex(1024,512,function(x,w,h){
+    var g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,"#eaf6ff");g.addColorStop(.55,"#cfe8d8");g.addColorStop(1,"#9cc7a4");
+    x.fillStyle=g;x.fillRect(0,0,w,h);
+    for(var i=0;i<150;i++){x.fillStyle="rgba("+(40+Math.random()*60|0)+","+(120+Math.random()*80|0)+","+(50+Math.random()*50|0)+",.75)";
+      x.beginPath();x.arc(Math.random()*w,h*.25+Math.random()*h*.75,10+Math.random()*30,0,7);x.fill();}
+    x.fillStyle="rgba(90,70,50,.8)";for(var j=0;j<9;j++)x.fillRect(60+j*115,h*.45,10,h*.55);
+  });
+  var glass=new THREE.Mesh(new THREE.PlaneGeometry(30,9),new THREE.MeshBasicMaterial({map:green.tex}));
+  glass.position.set(4,4.5,-11.5);scene.add(glass);
+  for(var i=0;i<=10;i++)box(.12,9,.12,0x3c4650,-11+i*3,4.5,-11.4);
+  box(30,.14,.14,0x3c4650,4,8.9,-11.4);box(30,.14,.14,0x3c4650,4,4.6,-11.4);
+  // left wall + green wall
+  var wall=box(.3,9,13,0xe8e2d8,-12.4,4.5,-5);
+  var gw=canvasTex(256,512,function(x,w,h){x.fillStyle="#2e5d3a";x.fillRect(0,0,w,h);
+    for(var i=0;i<900;i++){x.fillStyle="rgba("+(30+Math.random()*70|0)+","+(110+Math.random()*90|0)+",60,.9)";
+    x.beginPath();x.ellipse(Math.random()*w,Math.random()*h,4+Math.random()*10,2+Math.random()*5,Math.random()*3,0,7);x.fill();}});
+  var gwall=new THREE.Mesh(new THREE.PlaneGeometry(3.4,7.5),new THREE.MeshStandardMaterial({map:gw.tex,roughness:1}));
+  gwall.position.set(-12.2,3.9,0.5);gwall.rotation.y=Math.PI/2;scene.add(gwall);
+  var gwall2=gwall.clone();gwall2.position.set(-12.2,3.9,-8.5);scene.add(gwall2);
+  // AI OPERATIONS neural screen (MD Model-er pichone)
+  var ai=canvasTex(1024,448,function(x,w,h){
+    x.fillStyle="rgba(210,235,245,.96)";x.fillRect(0,0,w,h);
+    x.fillStyle="#33566b";x.font="700 44px Archivo,system-ui";x.fillText("AI OPERATIONS",42,66);
+    x.font="500 24px IBM Plex Mono,monospace";x.fillStyle="#5b7d92";
+    x.fillText("MD MODEL  ·  8 AGENT 24/7",42,108);
+    var cols=[.34,.5,.66,.82],rows=[.3,.5,.7,.86],pts=[];
+    cols.forEach(function(cx,ci){rows.forEach(function(ry,ri){if(ci===3&&ri===3)return;pts.push([cx*w,ry*h,ci]);});});
+    x.strokeStyle="rgba(47,155,255,.45)";x.lineWidth=2;
+    pts.forEach(function(p){pts.forEach(function(q){if(q[2]===p[2]+1){x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke();}});});
+    pts.forEach(function(p){var g=x.createRadialGradient(p[0],p[1],2,p[0],p[1],22);g.addColorStop(0,"#fff");g.addColorStop(1,"rgba(47,155,255,0)");
+      x.fillStyle=g;x.beginPath();x.arc(p[0],p[1],22,0,7);x.fill();x.fillStyle="#2f9bff";x.beginPath();x.arc(p[0],p[1],7,0,7);x.fill();});
+    x.strokeStyle="#7fb6cc";x.lineWidth=3;[70,170,270].forEach(function(cx){x.beginPath();x.arc(cx,h-58,34,0,7);x.stroke();});
+  });
+  var screen=new THREE.Mesh(new THREE.PlaneGeometry(8.6,3.76),new THREE.MeshBasicMaterial({map:ai.tex,transparent:true,opacity:.97}));
+  screen.position.set(-7.6,4.6,-10.9);screen.rotation.y=.28;scene.add(screen);
+  // elevated platform back-left (MD Model)
+  var plat=new THREE.Mesh(new THREE.CylinderGeometry(4.6,4.9,.85,48,1,false,0,Math.PI*1.25),new THREE.MeshStandardMaterial({color:0xd9d2c6,roughness:.85}));
+  plat.position.set(-6.6,.42,-6.4);plat.rotation.y=.5;plat.receiveShadow=true;scene.add(plat);
+  for(var s=0;s<3;s++)box(2.2,.28,.7,0xe3dccf,-10.6+s*.15,.14+s*.28,-2.6+s*.55,.5);
+  // glass railing
+  var rail=new THREE.Mesh(new THREE.CylinderGeometry(4.55,4.55,.95,48,1,true,0,Math.PI*1.05),
+    new THREE.MeshPhysicalMaterial({color:0xbfe3f2,transparent:true,opacity:.28,roughness:.1,side:THREE.DoubleSide}));
+  rail.position.set(-6.6,1.35,-6.4);rail.rotation.y=.72;scene.add(rail);
+  // MD desk
+  box(4.6,.14,1.25,0xd9b98c,-6.6,1.72,-7.6,.28);
+  box(.14,.85,1.1,0x9aa0a8,-8.6,1.28,-8.2,.28);box(.14,.85,1.1,0x9aa0a8,-4.7,1.28,-7,.28);
+  // plants
+  [[-10.4,-9.5],[8.8,-9.8],[11,-5]].forEach(function(p){
+    var pot=new THREE.Mesh(new THREE.CylinderGeometry(.42,.34,.7,20),new THREE.MeshStandardMaterial({color:0xf0ece4,roughness:.8}));
+    pot.position.set(p[0],.35,p[1]);scene.add(pot);
+    for(var i=0;i<7;i++){var leaf=new THREE.Mesh(new THREE.ConeGeometry(.16,1.5,7),new THREE.MeshStandardMaterial({color:0x3d7a4a,roughness:1}));
+      leaf.position.set(p[0]+(Math.random()-.5)*.5,1.35,p[1]+(Math.random()-.5)*.5);
+      leaf.rotation.set((Math.random()-.5)*.8,0,(Math.random()-.5)*.8);scene.add(leaf);}
+  });
+}
+function fitModel(obj,targetH){
+  var b=new THREE.Box3().setFromObject(obj),s=b.getSize(new THREE.Vector3());
+  var k=targetH/(s.y||1);obj.scale.setScalar(k);
+  var b2=new THREE.Box3().setFromObject(obj);return {box:b2,size:b2.getSize(new THREE.Vector3()),center:b2.getCenter(new THREE.Vector3())};
+}
+function place(obj,x,y,z,ry,keepXZ){
+  var b=new THREE.Box3().setFromObject(obj),c=b.getCenter(new THREE.Vector3());
+  if(keepXZ)obj.position.set(0,-b.min.y,0);else obj.position.set(-c.x,-b.min.y,-c.z);
+  var g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry||0;g.add(obj);scene.add(g);return g;
+}
+function laptop(x,y,z,ry,agent){
+  var g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;
+  var base=new THREE.Mesh(new THREE.BoxGeometry(.62,.035,.44),new THREE.MeshStandardMaterial({color:0xb9bec6,metalness:.6,roughness:.35}));
+  g.add(base);
+  var lid=new THREE.Group();lid.position.set(0,.02,-.22);lid.rotation.x=-.32;g.add(lid);
+  var back=new THREE.Mesh(new THREE.BoxGeometry(.62,.42,.03),new THREE.MeshStandardMaterial({color:0x9aa1ab,metalness:.6,roughness:.35}));
+  back.position.y=.21;lid.add(back);
+  var ct=canvasTex(512,340,function(c,w,h){
+    var st=agentState[agent.name]||{};
+    c.fillStyle="#04101f";c.fillRect(0,0,w,h);
+    c.fillStyle="#0a2c4d";c.fillRect(0,0,w,58);
+    c.fillStyle="#fff";c.font="700 30px Hind Siliguri,system-ui";c.fillText(agent.icon+" "+agent.name.replace(" 24/7",""),18,40);
+    var col=st.status==="WORKING"||st.status==="READY"?"#25d366":st.status==="SLEEPING"?"#8fb3d9":st.status==="WAITING"||st.status==="LEARNING"?"#f5b301":"#22d3ee";
+    c.fillStyle=col;c.font="700 44px IBM Plex Mono,monospace";c.fillText("● "+(st.status||"READY"),18,122);
+    c.fillStyle="#cfe7ff";c.font="500 27px Hind Siliguri,system-ui";
+    var task=(st.task||"Boss-er kajer jonno ready").slice(0,64);
+    c.fillText(task.slice(0,34),18,172);c.fillText(task.slice(34),18,208);
+    c.fillStyle="#22d3ee";c.font="500 24px IBM Plex Mono,monospace";
+    c.fillText("last: "+(st.last||"—")+"   today: "+(st.today!=null?st.today:"—"),18,268);
+    c.fillStyle="rgba(37,211,102,.9)";c.fillRect(18,296,Math.min(460,60+((Date.now()/900)%380)),10);
+  });
+  var scr=new THREE.Mesh(new THREE.PlaneGeometry(.56,.36),new THREE.MeshBasicMaterial({map:ct.tex}));
+  scr.position.set(0,.21,.02);lid.add(scr);
+  scene.add(g);laptopScreens.push(ct);return g;
+}
+function monitor(x,y,z,ry,title){
+  var g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;
+  var stand=new THREE.Mesh(new THREE.BoxGeometry(.08,.42,.08),new THREE.MeshStandardMaterial({color:0x666c75,metalness:.5}));stand.position.y=.21;g.add(stand);
+  var ct=canvasTex(512,320,function(c,w,h){c.fillStyle="#06182e";c.fillRect(0,0,w,h);
+    c.fillStyle="#22d3ee";c.font="700 34px Archivo,system-ui";c.fillText(title,22,52);
+    c.fillStyle="#cfe7ff";c.font="500 25px Hind Siliguri,system-ui";
+    (motherSummary||"Sob agent nojore ache").slice(0,90).match(/.{1,30}/g).forEach(function(l,i){c.fillText(l,22,104+i*36);});
+    c.fillStyle="#25d366";for(var i=0;i<8;i++){c.beginPath();c.arc(40+i*56,h-42,13,0,7);c.fill();}});
+  var scr=new THREE.Mesh(new THREE.PlaneGeometry(1.25,.78),new THREE.MeshBasicMaterial({map:ct.tex}));scr.position.y=.78;g.add(scr);
+  var frame=new THREE.Mesh(new THREE.BoxGeometry(1.31,.84,.04),new THREE.MeshStandardMaterial({color:0x2b3138}));frame.position.set(0,.78,-.03);g.add(frame);
+  scene.add(g);laptopScreens.push(ct);return g;
+}
+var loaded={};
+function loadGLB(key){
+  return new Promise(function(res,rej){
+    var loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(GLB_BASE+FILES[key],function(g){loaded[key]=g;res(g);},undefined,rej);
+  });
+}
+function cloneModel(key){
+  var g=loaded[key];var o=SkeletonUtils.clone(g.scene);
+  o.traverse(function(n){if(n.isMesh){n.castShadow=true;n.frustumCulled=false;}});
+  return {obj:o,animations:g.animations};
+}
+var seats=[];
+(function(){
+  var C={x:.6,z:-1.6};
+  [[6.1,[-58,-20,18,56]],[3.9,[-64,-27,24,62]]].forEach(function(row){
+    row[1].forEach(function(deg){
+      var a=deg*Math.PI/180;
+      seats.push({cx:C.x,cz:C.z,r:row[0],a:a,
+        x:C.x+Math.sin(a)*row[0],z:C.z+Math.cos(a)*row[0]});
+    });
+  });
+})();
+function deskSegment(x,z,ry){
+  var g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);
+  var top=new THREE.Mesh(new THREE.BoxGeometry(2.35,.11,.95),new THREE.MeshStandardMaterial({color:0xd9b98c,roughness:.55}));
+  top.position.y=.8;top.castShadow=true;top.receiveShadow=true;g.add(top);
+  var front=new THREE.Mesh(new THREE.BoxGeometry(2.35,.78,.07),new THREE.MeshStandardMaterial({color:0xc7a878,roughness:.7}));
+  front.position.set(0,.4,-.42);g.add(front);
+  [-0.82,0.82].forEach(function(lx){var leg=new THREE.Mesh(new THREE.BoxGeometry(.08,.78,.08),new THREE.MeshStandardMaterial({color:0x8a8f96,metalness:.5}));
+    leg.position.set(lx,.39,.36);g.add(leg);});
+  var mug=new THREE.Mesh(new THREE.CylinderGeometry(.055,.045,.11,14),new THREE.MeshStandardMaterial({color:0xffffff}));
+  mug.position.set(.68,.91,.18);g.add(mug);
+  return g;
+}
+function buildTeam(){
+  // office GLB — boss-er office backdrop, dan-pichone glass wall-er pashe
+  try{if(!window.MD_NO_OFFICE){var off=cloneModel("office");fitModel(off.obj,5.6);place(off.obj,7.6,0,-9.2,.35);}}catch(e){}
+  // MD Model elevated desk-e
+  var md=cloneModel("model");fitModel(md.obj,1.72);
+  var mdG=place(md.obj,-6.6,.86,-8.15,.28);
+  var mdChair=cloneModel("modelChair");fitModel(mdChair.obj,1.25);place(mdChair.obj,-5.3,.86,-8.1,-.7);
+  monitor(-8.35,1.79,-7.9,.6,"MD MODEL");monitor(-4.95,1.79,-7.5,-.1,"AI OPERATIONS");
+  laptop(-6.6,1.82,-7.55,.28,{name:"MD Model",icon:"👑"});
+  var mdLabel=labelSprite("👑 MD Model","SUPERVISOR · 24/7","#f5b301");mdLabel.position.set(-6.6,3.4,-8.2);mdLabel.scale.set(2.4,.6,1);scene.add(mdLabel);
+  labels.push({sp:mdLabel,y:3.4,ph:0});
+  window._mdGroup=mdG;
+  AGENTS.forEach(function(agent,i){
+    var s=seats[i];
+    var radial={x:Math.sin(s.a),z:Math.cos(s.a)};
+    var face=Math.atan2(-radial.x,-radial.z); // center/MD-r dike mukh
+    deskSegment(s.x,s.z,face);
+    var chx=s.x+radial.x*.95, chz=s.z+radial.z*.95;
+    var chair=cloneModel("agentChair");fitModel(chair.obj,1.08);
+    place(chair.obj,chx,0,chz,face);
+    var targetH=agent.file==="scan"?1.02:1.78;
+    var seatY=agent.file==="scan"?.62:-.18;
+    var holder=new THREE.Group();holder.position.set(chx,seatY,chz);holder.rotation.y=face;scene.add(holder);
+    holder.userData={agent:agent,baseY:seatY,ph:i*1.3,baseRy:face};
+    agent._group=holder;
+    var putModel=function(m){
+      fitModel(m.obj,targetH);
+      var b=new THREE.Box3().setFromObject(m.obj),c=b.getCenter(new THREE.Vector3());
+      if(agent.file==="scan")m.obj.position.set(-c.x,-b.min.y,-c.z);else m.obj.position.set(0,-b.min.y,0);
+      holder.add(m.obj);
+      if(m.animations&&m.animations.length){
+        var mixer=new THREE.AnimationMixer(m.obj);
+        var act=mixer.clipAction(m.animations[0]);act.play();mixer.update(.45);act.paused=true;
+      }
+    };
+    if(agent.file==="scan")putModel(cloneModel(agent.file));
+    else{var ld=new GLTFLoader();ld.setMeshoptDecoder(MeshoptDecoder);
+      ld.load(GLB_BASE+FILES[agent.file],function(g){g.scene.traverse(function(n){if(n.isMesh){n.castShadow=true;n.frustumCulled=false;}});
+        putModel({obj:g.scene,animations:g.animations});});}
+    laptop(s.x+radial.x*.12,.9,s.z+radial.z*.12,Math.atan2(radial.x,radial.z),agent);
+    var lb=labelSprite(agent.icon+" "+agent.name,"","#22d3ee");
+    lb.position.set(chx,2.05,chz);lb.scale.set(1.5,.375,1);scene.add(lb);
+    labels.push({sp:lb,y:2.05,ph:i});
+  });
+}
+function refreshData(){
+  var apiBase=window.MD_API_BASE||"";
+  fetch(apiBase+"/xray/api/agents").then(function(r){return r.json();}).then(function(j){
+    motherSummary=(j.mother&&j.mother.summary)||"";
+    (j.agents||[]).forEach(function(a){agentState[a.name]={status:a.status,task:a.task,last:a.lastAction,today:a.today};});
+    laptopScreens.forEach(function(c){c.redraw();});
+    var bub=el("mdOfficeBubble");if(bub&&motherSummary)bub.textContent="Boss, "+motherSummary;
+  }).catch(function(){});
+}
+function init(){
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+  wrap.appendChild(renderer.domElement);
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(42,16/10,.1,120);
+  camera.position.set(7.8,4.9,11.4);
+  controls=new OrbitControls(camera,renderer.domElement);
+  controls.target.set(-1,1.5,-2.6);controls.enableDamping=true;controls.dampingFactor=.06;
+  controls.maxPolarAngle=Math.PI*.52;controls.minDistance=5;controls.maxDistance=30;
+  controls.autoRotate=true;controls.autoRotateSpeed=.45;
+  wrap.addEventListener("pointerdown",function(){controls.autoRotate=false;},{once:true});
+  scene.add(new THREE.HemisphereLight(0xffffff,0x9db8a4,1.5));
+  var sun=new THREE.DirectionalLight(0xfff2dd,2.4);sun.position.set(12,16,6);sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=16;sun.shadow.camera.bottom=-16;
+  scene.add(sun);
+  var fill=new THREE.DirectionalLight(0xbfe3ff,.7);fill.position.set(-10,8,10);scene.add(fill);
+  buildRoom();
+  function resize(){var w=wrap.clientWidth,h=Math.max(340,Math.min(620,w*.62));renderer.setSize(w,h);camera.aspect=w/h;camera.fov=camera.aspect<1?58:42;camera.updateProjectionMatrix();}
+  resize();window.addEventListener("resize",resize);
+  var keys=Object.keys(FILES),done=0;
+  setStatus("Boss-er 3D office sajano hocche… 0/"+keys.length,4);
+  Promise.all(keys.map(function(k){return loadGLB(k).then(function(){done++;setStatus("Boss-er 3D office sajano hocche… "+done+"/"+keys.length,4+done/keys.length*92);});}))
+  .then(function(){
+    buildTeam();refreshData();setInterval(refreshData,15000);
+    setInterval(function(){laptopScreens.forEach(function(c){c.redraw();});},4000);
+    setStatus("👑 MD Model office live — drag kore ghurao, scroll-e zoom",100);
+    setTimeout(function(){var o=el("mdOfficeOverlay");if(o)o.style.opacity="0";},900);
+    window._mdOfficeReady=true;
+  }).catch(function(e){
+    setStatus("Boss, 3D model file ekhono office-e pouchayni — niche team list-e sob live ache. File upload holei office nije nije khulbe.");
+    window._mdOfficeReady=false;
+  });
+  var last=performance.now();
+  (function loop(now){
+    requestAnimationFrame(loop);
+    var dt=Math.min(.05,(now-last)/1000);last=now;clockT+=dt;
+    mixers.forEach(function(m){m.update(dt);});
+    labels.forEach(function(l){if(l.sp)l.sp.position.y=l.y+Math.sin(clockT*1.4+l.ph)*.05;});
+    AGENTS.forEach(function(a,i){if(a._group){a._group.position.y=a._group.userData.baseY+Math.sin(clockT*1.6+i*1.3)*.018;
+      a._group.rotation.y=a._group.userData.baseRy+Math.sin(clockT*.5+i)*0.05;}});
+    if(window._mdGroup){window._mdGroup.rotation.y=Math.sin(clockT*.45)*.09;}
+    controls.update();renderer.render(scene,camera);
+  })(last);
+  // view buttons
+  window.mdOfficeView=function(v){
+    controls.autoRotate=false;
+    if(v==="md"){camera.position.set(-2.4,3.6,-1.6);controls.target.set(-6.6,2.2,-8);}
+    else if(v==="team"){camera.position.set(0,4.2,11.5);controls.target.set(0,1.2,-2);}
+    else{camera.position.set(7.8,4.9,11.4);controls.target.set(-1,1.5,-2.6);}
+  };
+}
+loadLibs().then(init).catch(function(e){console.error(e);setStatus("Boss, 3D library load hoyni — niche team list-e sob live ache.");});
+})();
+
 </script>
 </body></html>
 `;
