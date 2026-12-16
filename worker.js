@@ -881,6 +881,76 @@ async function xrayApi(request, env) {
   return Response.json({ traces: await xrayTraces(env), kv: !!env.XRAY_KV,
     status: { messenger: "LIVE", whatsapp: "OFF", comment: "OFF (App Review)" } });
 }
+
+// ---------- Multi-Agent Team: Mother Core supervisor + specialists ----------
+// Honest statuses derived from real KV traces + known system state. No invented activity.
+async function xrayAgents(env) {
+  const traces = await xrayTraces(env);
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const todays = traces.filter(t => String(t.time || "").slice(0, 10) === today);
+  const byType = ty => traces.filter(t => t.type === ty);
+  const last = arr => arr.length ? arr[0] : null; // traces newest-first
+  const minsAgo = t => t ? Math.max(0, Math.round((now - new Date(t.time).getTime()) / 60000)) : null;
+  const stuckToday = todays.filter(t => t.stuck && !t.replyPreview);
+  const repliedToday = todays.filter(t => t.replyPreview);
+  function agent(id, name, emoji, duty, status, task, lastAction, health, color) {
+    return { id, name, emoji, duty, status, task, lastAction, health, color };
+  }
+  const mLast = last(traces.filter(t => t.channel === "messenger"));
+  const vLast = last(byType("voice"));
+  const phLast = last(traces.filter(t => t.type === "image" || t.type === "video"));
+  const cLast = last(traces.filter(t => t.channel === "comment"));
+  const agents = [
+    agent("sales", "Sales Luna", "💬", "Messenger customer reply, order-er kotha",
+      mLast && minsAgo(mLast) < 3 ? "WORKING" : "READY",
+      mLast && minsAgo(mLast) < 3 ? "Customer-ke reply dichhe…" : "Inbox-e nojor, message ele-i reply",
+      mLast ? ("Ses kaj " + minsAgo(mLast) + " min age: " + (mLast.replyPreview ? "reply geche ✓" : "reply atke chilo")) : "Ekhono kono trace nai",
+      stuckToday.length ? "AMBER" : "GREEN", "#25d366"),
+    agent("voice", "Voice Agent", "🎙️", "Voice note shona + Dreamy voice-e uttor",
+      "READY", "Voice note ele shune bujhe voice reply banay",
+      vLast ? ("Ses voice kaj " + minsAgo(vLast) + " min age") : "Ekhono voice trace nai",
+      "GREEN", "#c084fc"),
+    agent("vision", "Photo/Video Agent", "📷", "Photo/video dekhe bujhe reply",
+      "READY", "Photo/video ele dekhe chhoto sundor reply dey",
+      phLast ? ("Ses photo/video kaj " + minsAgo(phLast) + " min age") : "Ekhono photo/video trace nai",
+      "GREEN", "#22d3ee"),
+    agent("comment", "Comment Agent", "🗨️", "Post/video comment reply + kharap comment lukano",
+      "WAITING", "Facebook App Review-er opekkhay boshe ache",
+      cLast ? ("Ses comment trace " + minsAgo(cLast) + " min age") : "Review pass holei kaj shuru",
+      "AMBER", "#f5b301"),
+    agent("whatsapp", "WhatsApp Agent", "📱", "WhatsApp number-e AI reply",
+      "SLEEPING", "Boss-er siddhante ekhon ghumiye ache — jagalei kaj",
+      "Boss bollei ek click-e jagano jabe", "GREY", "#128c7e"),
+    agent("stock", "Stock Agent MG7", "📦", "MG7 onhand vs demand, short hole list",
+      "LEARNING", "ERP thik hole daily stock check shikhbe",
+      "n8n workflow ready, ERP recovery-r opekkha", "AMBER", "#2f9bff"),
+    agent("pr", "PR Agent", "🧾", "Short item-er PR sajano (boss approval chara Save na)",
+      "LEARNING", "Boss IR/PR shikhiye dile tobei kaj shuru",
+      "Crore takar kaj — approval chara kichu na", "AMBER", "#ff8a5c"),
+    agent("watchman", "Watchman Agent", "🛡️", "System pahara: KV, quota, atke jawa reply",
+      env.XRAY_KV ? "WORKING" : "ALERT",
+      env.XRAY_KV ? "Sob channel-e nojor rakhche" : "KV memory khuje pachhe na — boss-ke dorkar",
+      "Ajke " + todays.length + " trace, " + repliedToday.length + " reply, " + stuckToday.length + " atke",
+      env.XRAY_KV ? "GREEN" : "RED", "#7dd3fc"),
+  ];
+  const working = agents.filter(a => a.status === "WORKING" || a.status === "READY").length;
+  const alerts = [];
+  if (!env.XRAY_KV) alerts.push("KV memory bondho — Bindings theke XRAY_KV abar jog korte hobe");
+  if (stuckToday.length) alerts.push("Ajke " + stuckToday.length + "ta reply atke geche — Maa nojor rakhche");
+  alerts.push("Comment Agent App Review-er opekkhay");
+  const mother = {
+    name: "Maa Luna — Mother Core", emoji: "👑",
+    status: env.XRAY_KV ? "WATCHING" : "ALERT",
+    summary: "Ami sob baccha agent-ke nojore rakhchi. " + working + "/" + agents.length +
+      " jon kajer jonno ready, ajke " + repliedToday.length + "ta reply geche" +
+      (stuckToday.length ? ", " + stuckToday.length + "ta atke geche — ami dekhchi." : ", sob thik ache Alhamdulillah."),
+    alerts,
+  };
+  return Response.json({ mother, agents, kv: !!env.XRAY_KV, generatedAt: new Date(now).toISOString(),
+    today: { traces: todays.length, replied: repliedToday.length, stuck: stuckToday.length } });
+}
+
 function xrayPage(env) { // exact space design v3 + KV
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1090,6 +1160,44 @@ background-image:radial-gradient(900px 520px at 50% -60px,rgba(47,155,255,.34),t
 .empty{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--dim);padding:20px 4px;line-height:1.7}
 footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.34em;color:var(--dim);margin-top:30px;text-transform:uppercase}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== Multi-Agent Team: Mother Core + laptop agents ===== */
+.teamwrap{margin-top:16px}
+.mother{display:grid;grid-template-columns:1fr;gap:14px;align-items:center}
+@media(min-width:820px){.mother{grid-template-columns:340px 1fr}}
+#luna3d{width:100%;height:300px;border:1px solid rgba(192,132,252,.45);background:radial-gradient(420px 240px at 50% 20%,rgba(124,77,255,.35),rgba(3,10,23,.9));position:relative;overflow:hidden}
+#luna3d canvas{display:block}
+.mbubble{background:#fff;color:#14213d;border-radius:16px;padding:12px 15px;font-weight:700;font-size:15px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.mname{font-family:Archivo,sans-serif;font-weight:900;font-size:26px;letter-spacing:.02em}
+.mname .grad{background:linear-gradient(90deg,#f5b301,#ff8a5c,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+.malerts{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.malerts div{border:1px solid rgba(245,179,1,.5);background:rgba(245,179,1,.08);padding:8px 11px;font-size:13.5px;color:#fde68a}
+.speakbtn{margin-top:12px;background:linear-gradient(135deg,#7c4dff,#c084fc);border:0;color:#fff;font-weight:800;border-radius:999px;padding:11px 20px;cursor:pointer;font-size:15px;font-family:inherit}
+.teamgrid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+@media(min-width:640px){.teamgrid{grid-template-columns:1fr 1fr}}
+@media(min-width:1024px){.teamgrid{grid-template-columns:repeat(4,1fr)}}
+.agent{border:1px solid var(--border);background:linear-gradient(170deg,rgba(18,46,82,.5),rgba(5,15,30,.92));padding:14px 12px 12px;text-align:center;position:relative;overflow:hidden}
+.agent:before{content:"";position:absolute;inset:0;background:radial-gradient(260px 140px at 50% -20px,var(--ac,#2f9bff)33,transparent 70%);pointer-events:none}
+.agent .face{font-size:40px;line-height:1;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5));animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+.agent h3{margin:8px 0 2px;font-size:16px}
+.agent .duty{font-size:12.5px;color:var(--dim);min-height:34px;line-height:1.45}
+.chip{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:10.5px;letter-spacing:.1em;padding:4px 10px;border-radius:999px;border:1px solid;margin:6px 0 10px}
+.chip.WORKING,.chip.READY,.chip.WATCHING{color:#86efac;border-color:#25d366;background:rgba(37,211,102,.12)}
+.chip.WAITING,.chip.LEARNING{color:#fde68a;border-color:#f5b301;background:rgba(245,179,1,.1)}
+.chip.SLEEPING{color:#a8bdd4;border-color:#5b7ea6;background:rgba(91,126,166,.15)}
+.chip.ALERT{color:#fecdd3;border-color:#ff4d5e;background:rgba(255,77,94,.14)}
+.laptop{margin:4px auto 0;max-width:230px}
+.lscreen{background:#020b16;border:2px solid #33507a;border-bottom:0;border-radius:10px 10px 0 0;padding:9px 10px;text-align:left;min-height:86px;box-shadow:inset 0 0 24px rgba(47,155,255,.25)}
+.lscreen .lt{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--cyan);letter-spacing:.08em;border-bottom:1px solid rgba(51,80,122,.7);padding-bottom:5px;margin-bottom:6px;display:flex;justify-content:space-between}
+.lscreen .lb{font-size:12.5px;line-height:1.5;color:#dbeafe}
+.lscreen .ll{font-size:11px;color:#8fb3d9;margin-top:5px;line-height:1.45}
+.cursor{display:inline-block;width:7px;height:13px;background:var(--green);vertical-align:-2px;animation:blinkc 1s steps(1) infinite}
+@keyframes blinkc{50%{opacity:0}}
+.lbase{height:11px;background:linear-gradient(180deg,#3d5a85,#1c3357);border-radius:0 0 12px 12px;position:relative}
+.lbase:after{content:"";position:absolute;left:50%;top:0;transform:translateX(-50%);width:56px;height:5px;background:#0b1e3a;border-radius:0 0 8px 8px}
+.health{font-family:"IBM Plex Mono",monospace;font-size:10px;margin-top:9px;color:var(--dim)}
+.health b.GREEN{color:#25d366}.health b.AMBER{color:#f5b301}.health b.RED{color:#ff4d5e}.health b.GREY{color:#a8bdd4}
 </style></head><body><div class="wrap">
 <header class="poster">
 <div class="l1">MURAD <span class="wa-grad">WHATSAPP</span> + MESSENGER</div>
@@ -1097,6 +1205,20 @@ footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;le
 <div class="pill" id="pill">X-RAY LIVE · MESSENGER ON · WHATSAPP OFF</div>
 <p class="sub">Message ashle vitore ki hoy — AI kivabe pore, bujhe, voice banay, reply pathay, ar kothay atke jay — sob ekhane live dekho.</p>
 </header>
+<section class="frame teamwrap" id="teamSection">
+<div class="fhead"><span>👑 <b>MULTI-AGENT TEAM — MAA + BACCHA AGENT-RA</b></span><span id="teamClock">LIVE</span></div>
+<div class="mother" style="margin-top:14px">
+<div id="luna3d"><div style="position:absolute;left:10px;top:8px;z-index:2" class="mono"><span style="font-size:10px;letter-spacing:.15em;color:#e9d5ff">3D MAA LUNA · LIVE</span></div></div>
+<div>
+<div class="mname">👑 <span class="grad">MAA LUNA</span> <span style="font-size:15px;color:var(--dim)">Mother Core · sobar upor nojor</span></div>
+<div class="mbubble" id="motherBubble" style="margin-top:10px">Boss, ami Maa Luna. Amar baccha agent-der ami sobsomoy nojore rakhchi — ke kaj korche, ke ghumacche, kothay atkalo, sob ami jani.</div>
+<div class="malerts" id="motherAlerts"></div>
+<button class="speakbtn" id="motherSpeak">🔊 Maa Luna, report bolo</button>
+</div></div>
+<div class="teamgrid" id="teamGrid"><div class="empty">Agent-ra laptop niye bosche…</div></div>
+<p class="hint" style="margin-top:12px">Prottek agent-er samne virtual laptop — screen-e live dekha jay se ekhon ki korche. Status asol trace theke ashe, banano na.</p>
+</section>
+
 <div class="labstrip">
 <div><div class="t">MURAD LAB / AGENT ARCHITECTURE</div><div class="s">INBOX AGENT + REPLY AGENT</div></div>
 <div class="tele" id="tele">TRACES <span class="w">0</span> | CHANNELS 3 | AGENTS 1<br>CHANNEL ON <span class="g">1/3</span> | AJKE <span class="w">0/100</span> | STATUS <span class="g">ONLINE</span></div>
@@ -1380,7 +1502,98 @@ $("senderCard").innerHTML='<div class="empty">Sender ele ekhane dekhabe.</div>';
 $("replyCard").innerHTML='<div class="empty">MD Assistant reply dile ekhane dekhabe.</div>'}
 }catch(e){}}
 renderConsole();setStepUI(null,-1);load(true);setInterval(function(){load(false)},5000);
-</script></body></html>
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+var motherText="";
+function chipCls(s){return "chip "+s}
+async function loadTeam(){try{var r=await fetch("/xray/api/agents");var j=await r.json();
+ motherText=j.mother.summary;
+ document.getElementById("motherBubble").textContent="Boss, "+j.mother.summary;
+ document.getElementById("motherAlerts").innerHTML=(j.mother.alerts||[]).map(function(a){return "<div>⚠️ "+a+"</div>"}).join("");
+ document.getElementById("teamClock").textContent="LIVE · "+new Date(j.generatedAt).toLocaleTimeString();
+ document.getElementById("teamGrid").innerHTML=j.agents.map(function(a){
+  return '<div class="agent" style="--ac:'+a.color+'"><div class="face">'+a.emoji+'</div><h3>'+a.name+'</h3>'
+  +'<div class="duty">'+a.duty+'</div><span class="'+chipCls(a.status)+'">● '+a.status+'</span>'
+  +'<div class="laptop"><div class="lscreen"><div class="lt"><span>'+a.id+'.agent</span><span>'+(a.status==="SLEEPING"?"💤":a.status==="ALERT"?"🔴":"🟢")+'</span></div>'
+  +'<div class="lb">'+a.task+' <span class="cursor"></span></div><div class="ll">'+a.lastAction+'</div></div><div class="lbase"></div></div>'
+  +'<div class="health">HEALTH <b class="'+a.health+'">● '+a.health+'</b> · 24/7 DUTY</div></div>'}).join("");
+}catch(e){}}
+loadTeam();setInterval(loadTeam,8000);
+var talking=false;
+document.getElementById("motherSpeak").onclick=function(){
+ var t="Assalamualaikum boss. Ami Maa Luna. "+motherText;
+ talking=true;setTimeout(function(){talking=false},Math.max(4000,t.length*80));
+ try{var u=new SpeechSynthesisUtterance(t);u.lang="bn-BD";u.rate=.95;u.pitch=1.1;
+ var v=speechSynthesis.getVoices().find(function(v){return /bn|bengali/i.test(v.lang+v.name)});if(v)u.voice=v;
+ u.onend=function(){talking=false};speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}};
+/* --- 3D Maa Luna: real three.js geometry (head/hair/eyes/mouth/arms), blink+wave+talk --- */
+try{
+ var box=document.getElementById("luna3d");
+ var scene=new THREE.Scene();
+ var cam=new THREE.PerspectiveCamera(42,box.clientWidth/300,.1,100);cam.position.set(0,1.35,6.2);
+ var ren=new THREE.WebGLRenderer({alpha:true,antialias:true});
+ ren.setSize(box.clientWidth,300);ren.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(ren.domElement);
+ scene.add(new THREE.AmbientLight(0xffffff,.75));
+ var key=new THREE.PointLight(0xc084fc,1.4,30);key.position.set(3,4,5);scene.add(key);
+ var fill=new THREE.PointLight(0x25d366,.7,30);fill.position.set(-4,2,4);scene.add(fill);
+ var g=new THREE.Group();scene.add(g);
+ var skin=new THREE.MeshStandardMaterial({color:0xffd9b3,roughness:.55});
+ var hairM=new THREE.MeshStandardMaterial({color:0x7c4dff,roughness:.4});
+ var dressM=new THREE.MeshStandardMaterial({color:0x0e4d92,roughness:.5});
+ var body=new THREE.Mesh(new THREE.CylinderGeometry(.62,.95,1.5,32),dressM);body.position.y=-.55;g.add(body);
+ var sash=new THREE.Mesh(new THREE.CylinderGeometry(.66,.72,.5,32),new THREE.MeshStandardMaterial({color:0x25d366,roughness:.4}));sash.position.y=-.15;g.add(sash);
+ var core=new THREE.Mesh(new THREE.SphereGeometry(.17,24,24),new THREE.MeshStandardMaterial({color:0x22d3ee,emissive:0x0891b2}));core.position.set(0,-.45,.72);g.add(core);
+ var head=new THREE.Group();head.position.y=1.05;g.add(head);
+ head.add(new THREE.Mesh(new THREE.SphereGeometry(.78,40,40),skin));
+ var hair=new THREE.Mesh(new THREE.SphereGeometry(.84,40,40,0,Math.PI*2,0,Math.PI*.62),hairM);hair.position.y=.1;hair.rotation.x=-.35;head.add(hair);
+ [-1,1].forEach(function(s){var lock=new THREE.Mesh(new THREE.CylinderGeometry(.17,.13,1.15,16),hairM);
+   lock.position.set(s*.74,-.35,-.05);head.add(lock);});
+ var crown=new THREE.Mesh(new THREE.CylinderGeometry(.34,.4,.22,6),new THREE.MeshStandardMaterial({color:0xf5b301,metalness:.7,roughness:.25}));
+ crown.position.y=.88;crown.rotation.y=.3;head.add(crown);
+ var gem=new THREE.Mesh(new THREE.SphereGeometry(.09,16,16),new THREE.MeshStandardMaterial({color:0xff4d5e,emissive:0x9f1239}));
+ gem.position.set(0,.9,.36);head.add(gem);
+ var eyes=[];
+ [-1,1].forEach(function(s){
+   var w=new THREE.Mesh(new THREE.SphereGeometry(.13,20,20),new THREE.MeshStandardMaterial({color:0xffffff}));
+   w.position.set(s*.29,.08,.68);head.add(w);
+   var p=new THREE.Mesh(new THREE.SphereGeometry(.065,16,16),new THREE.MeshStandardMaterial({color:0x263238}));
+   p.position.set(s*.29,.08,.79);head.add(p);eyes.push(w,p);
+   var cheek=new THREE.Mesh(new THREE.SphereGeometry(.11,16,16),new THREE.MeshStandardMaterial({color:0xff9eb5,transparent:true,opacity:.75}));
+   cheek.position.set(s*.47,-.22,.6);cheek.scale.z=.4;head.add(cheek);});
+ var mouth=new THREE.Mesh(new THREE.SphereGeometry(.13,20,20),new THREE.MeshStandardMaterial({color:0x8e2f45}));
+ mouth.position.set(0,-.34,.7);mouth.scale.set(1.25,.45,.5);head.add(mouth);
+ var tongue=new THREE.Mesh(new THREE.SphereGeometry(.08,16,16),new THREE.MeshStandardMaterial({color:0xff6b9a}));
+ tongue.position.set(0,-.42,.72);tongue.scale.set(1,.15,.6);head.add(tongue);
+ function arm(side){var a=new THREE.Group();a.position.set(side*.68,.05,0);
+   var m=new THREE.Mesh(new THREE.CylinderGeometry(.13,.11,1.05,16),skin);m.position.y=-.5;a.add(m);
+   var hand=new THREE.Mesh(new THREE.SphereGeometry(.16,18,18),skin);hand.position.y=-1.05;a.add(hand);
+   a.rotation.z=side*.5;g.add(a);return a}
+ var armL=arm(-1),armR=arm(1);
+ var ring=new THREE.Mesh(new THREE.TorusGeometry(1.55,.025,10,80),new THREE.MeshBasicMaterial({color:0x22d3ee,transparent:true,opacity:.65}));
+ ring.rotation.x=Math.PI/2.25;ring.position.y=-1.15;g.add(ring);
+ var stars=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xa5f3fc,size:.045}));
+ var pos=[];for(var i=0;i<160;i++){pos.push((Math.random()-.5)*9,(Math.random()-.5)*5,-1-Math.random()*3)}
+ stars.geometry.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));scene.add(stars);
+ var mx=0,my=0,t0=Date.now();
+ addEventListener("pointermove",function(e){mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
+ (function anim(){requestAnimationFrame(anim);var t=(Date.now()-t0)/1000;
+   g.position.y=Math.sin(t*1.6)*.07;g.rotation.y=Math.sin(t*.5)*.14+mx*.5;
+   head.rotation.z=Math.sin(t*.8)*.06;head.rotation.x=my*.35;
+   armR.rotation.z=.5+Math.max(0,Math.sin(t*.7))*1.9;               /* wave in waves */
+   armR.rotation.x=Math.sin(t*6)*.25*Math.max(0,Math.sin(t*.7));
+   armL.rotation.z=-.5-Math.sin(t*1.6)*.12;
+   var blink=(t%3.4)>.12?1:.08;eyes.forEach(function(e){e.scale.y=blink});
+   mouth.scale.y=talking?.35+Math.abs(Math.sin(t*14))*.85:.45;
+   tongue.scale.y=talking?.5:.15;
+   core.scale.setScalar(1+Math.sin(t*3)*.18);ring.rotation.z=t*.5;
+   ren.render(scene,cam);})();
+ addEventListener("resize",function(){cam.aspect=box.clientWidth/300;cam.updateProjectionMatrix();ren.setSize(box.clientWidth,300)});
+}catch(e){document.getElementById("luna3d").innerHTML='<div style="padding:40px;text-align:center;font-size:80px">👑</div>';}
+})();
+</script>
+</body></html>
 `;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
@@ -1410,6 +1623,7 @@ export default {
 
     if (url.pathname === "/xray" && request.method === "GET") return xrayPage(env);
     if (url.pathname === "/xray/api/traces" && request.method === "GET") return xrayApi(request, env);
+    if (url.pathname === "/xray/api/agents" && request.method === "GET") return xrayAgents(env);
 
     // Everything else (including /500-prompts.pdf) comes from static assets.
     if (env.ASSETS) {
