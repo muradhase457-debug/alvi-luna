@@ -183,7 +183,96 @@ const TTS_STYLE =
 const WANTS_VOICE_RE =
   /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও তো/i;
 
-async function geminiReply(env, userText, audioPart, wantVoice, imagePart, videoPart) {
+
+// ---------- Phase-1 Brain: memory + knowledge + lead + handoff ----------
+// MD Model supervisor-er under-e 8 agent. Sob data KV-te (XRAY_KV),
+// sender ID mask kore rakha hoy, secret kokhono na. GLB/design boss dile
+// visual layout hubuhu bosbe — ekhon structure ready (GLB_SLOTS).
+const GLB_SLOTS = { model: null, agents: {} }; // boss-er GLB file ele ekhane bosbe
+const KNOWLEDGE_BASE = [
+  { keys: ["pdf", "prompt", "500", "book", "boi", "free"], fact: "500 Prompts PDF free pete Page-er post-e 'Done' comment korte hobe, tarpor Messenger-e pathano hobe." },
+  { keys: ["dam", "price", "koto", "taka", "cost"], fact: "Dam niye nischit tothyo ekhane nai — Murad confirm kore janabe. Dam baniye bola jabe na." },
+  { keys: ["delivery", "pathano", "courier", "kobe pabo", "charge"], fact: "Delivery somoy/charge Murad confirm kore janabe — baniye bola jabe na." },
+  { keys: ["stock", "ache ki", "available", "pawa jabe"], fact: "Stock ache kina Murad check kore janabe — baniye bola jabe na." },
+  { keys: ["order", "kinbo", "nite chai", "lagbe", "booking"], fact: "Order korte chaile ki lagbe, koyta lagbe likhe pathate bolo; Murad confirm kore janabe. Order confirm hoye geche baniye bolbe na." },
+  { keys: ["voice", "audio", "kotha bolo"], fact: "Voice-e kotha bola jay — voice note pathale shune voice-ei uttor deya hoy." },
+  { keys: ["photo", "chhobi", "video", "pic"], fact: "Photo/video pathale dekhe bujhe uttor deya hoy." },
+  { keys: ["murad", "boss", "owner", "malik"], fact: "Page-er malik Murad. Boro siddhanto Murad-i ney, assistant sudhu sahajjo kore." },
+];
+function p1Mask(id){const t=String(id||"");return t.length>4?"…"+t.slice(-4):t}
+async function p1KvGet(env,key,fallback){try{if(env.XRAY_KV){const r=await env.XRAY_KV.get(key);if(r)return JSON.parse(r)}}catch{}return fallback}
+async function p1KvPut(env,key,val){try{if(env.XRAY_KV)await env.XRAY_KV.put(key,JSON.stringify(val))}catch{}}
+const ANGRY_RE = /rag|kharap|baje|fraud|batpar|thok|refund|taka ferot|ovijog|complaint|manush chai|human|call dao|phone dao|😡|🤬|বাজে|খারাপ|রাগ|প্রতারণা|রিফান্ড|অভিযোগ|মানুষ চাই/i;
+const BUY_RE = /kinbo|nite chai|lagbe|order|dam koto|price|koto taka|booking|কিনবো|নিতে চাই|লাগবে|অর্ডার|দাম কত/i;
+const HAPPY_RE = /dhonnobad|thanks|valo| sundor|khub valo|😊|❤|ধন্যবাদ|ভালো|সুন্দর/i;
+function p1Analyze(text){
+  const t = String(text||"");
+  let intent = "general", sentiment = "neutral";
+  if (ANGRY_RE.test(t)) { intent = "complaint"; sentiment = "angry"; }
+  else if (BUY_RE.test(t)) intent = /dam|price|koto/i.test(t) ? "price" : "order";
+  else if (/pdf|prompt|done/i.test(t)) intent = "pdf";
+  else if (/voice|audio/i.test(t)) intent = "voice";
+  else if (/\?|ki|kivabe|kobe|kothay/i.test(t)) intent = "question";
+  if (sentiment === "neutral" && HAPPY_RE.test(t)) sentiment = "happy";
+  return { intent, sentiment, handoff: sentiment === "angry",
+           lead: intent === "order" || intent === "price" };
+}
+function p1Knowledge(text){
+  const t = String(text||"").toLowerCase();
+  return KNOWLEDGE_BASE.filter(k => k.keys.some(w => t.includes(w))).map(k => k.fact).slice(0,3);
+}
+async function p1MemoryLoad(env, senderId){
+  const all = await p1KvGet(env, "p1:memory", {});
+  return all[p1Mask(senderId)] || null;
+}
+async function p1Remember(env, senderId, text, analysis){
+  const all = await p1KvGet(env, "p1:memory", {});
+  const k = p1Mask(senderId);
+  const m = all[k] || { sender: "ID " + k, firstSeen: new Date().toISOString(), topics: [], count: 0 };
+  m.count++; m.lastSeen = new Date().toISOString(); m.lastIntent = analysis.intent;
+  m.lastText = String(text||"").slice(0,120);
+  if (!m.topics.includes(analysis.intent)) m.topics.push(analysis.intent);
+  m.topics = m.topics.slice(-6); all[k] = m;
+  const keys = Object.keys(all);
+  if (keys.length > 200) delete all[keys[0]];
+  await p1KvPut(env, "p1:memory", all);
+  return m;
+}
+async function p1SaveLead(env, senderId, text, analysis){
+  if (!analysis.lead) return;
+  const leads = await p1KvGet(env, "p1:leads", []);
+  leads.unshift({ time: new Date().toISOString(), sender: "ID " + p1Mask(senderId),
+    intent: analysis.intent, text: String(text||"").slice(0,160), status: "NEW" });
+  await p1KvPut(env, "p1:leads", leads.slice(0,100));
+}
+async function p1SaveHandoff(env, senderId, text, analysis){
+  const list = await p1KvGet(env, "p1:handoffs", []);
+  list.unshift({ time: new Date().toISOString(), sender: "ID " + p1Mask(senderId),
+    summary: "Customer " + analysis.sentiment + " / " + analysis.intent + ": " + String(text||"").slice(0,160),
+    status: "MURAD-KE JANAO" });
+  await p1KvPut(env, "p1:handoffs", list.slice(0,50));
+}
+async function p1Context(env, senderId, text, analysis){
+  const mem = await p1MemoryLoad(env, senderId);
+  const facts = p1Knowledge(text);
+  let ctx = "";
+  if (mem && mem.count > 0) ctx += "\nEi customer ageo " + mem.count + "bar message koreche, sesh topic chilo " + (mem.lastIntent||"general") + ". Porichito manush-er moto apon kore kotha bolo, kintu ager kotha baniye bolbe na.";
+  if (facts.length) ctx += "\nSothik tothyo (er baire baniye bolbe na): " + facts.join(" ");
+  ctx += "\nCustomer-er intent: " + analysis.intent + ", mood: " + analysis.sentiment + ".";
+  return ctx;
+}
+const HANDOFF_REPLY = "Apnar kothata ami bujhlam, ar sotti-i dukkhito. 🙏 Ami nije theke kichu bolte chai na — Murad-ke ekhoni janiye dichhi, uni nije dekhe apnake janaben. Ektu opekkha korun, please.";
+async function p1Phase1(env){
+  const [memory, leads, handoffs] = await Promise.all([
+    p1KvGet(env,"p1:memory",{}), p1KvGet(env,"p1:leads",[]), p1KvGet(env,"p1:handoffs",[])]);
+  return Response.json({ kv: !!env.XRAY_KV, glbReady: !!GLB_SLOTS.model,
+    memoryCount: Object.keys(memory).length,
+    memory: Object.values(memory).slice(-20).reverse(),
+    leads: leads.slice(0,20), handoffs: handoffs.slice(0,20),
+    knowledgeCount: KNOWLEDGE_BASE.length });
+}
+
+async function geminiReply(env, userText, audioPart, wantVoice, imagePart, videoPart, extraContext) {
   const key = env.GEMINI_API_KEY;
   if (!key) {
     console.error("[luna] GEMINI_API_KEY is not configured; skipping AI reply");
@@ -194,7 +283,7 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     "Bangla/Banglish-e chhoto, misti, bondhusulov reply dao. " +
     "Manush jevabe boleche (tui/tumi/apni, Bangla ba Banglish) sevabei miliye bolo. " +
     "Dam, stock, delivery ba order niye nije theke kichu baniye bolbe na — " +
-    "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte.\n" +
+    "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte." + (extraContext || "") + "\n" +
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
         "Voice-e ja bola hoyeche ta hubuhu tule dio na, sudhu sundor kore jobab dao."
@@ -365,7 +454,17 @@ async function handleTextMessage(env, messaging) {
     recipient: { id: senderId },
     sender_action: "typing_on",
   });
-  const reply = await geminiReply(env, text, null, WANTS_VOICE_RE.test(text));
+  const analysis = p1Analyze(text);
+  if (globalThis.__xrayTrace) { globalThis.__xrayTrace.intent = analysis.intent; globalThis.__xrayTrace.sentiment = analysis.sentiment; globalThis.__xrayTrace.handoff = analysis.handoff; globalThis.__xrayTrace.lead = analysis.lead; }
+  await p1Remember(env, senderId, text, analysis);
+  await p1SaveLead(env, senderId, text, analysis);
+  if (analysis.handoff) {
+    await p1SaveHandoff(env, senderId, text, analysis);
+    await sendText(env, senderId, HANDOFF_REPLY); // rag hole AI torko kore na, Murad-ke summary jay
+    return;
+  }
+  const ctx = await p1Context(env, senderId, text, analysis);
+  const reply = await geminiReply(env, text, null, WANTS_VOICE_RE.test(text), null, null, ctx);
   if (!reply) return;
   await sendReplyWithVoice(env, senderId, reply);
 }
@@ -860,7 +959,7 @@ async function xrayRun(env, info, fn) {
   const t0 = Date.now();
   const trace = { id: t0 + "-" + Math.random().toString(36).slice(2, 7), time: new Date(t0).toISOString(),
     channel: info.channel, type: info.type, sender: info.senderName || ("ID " + xrayMask(info.senderId)),
-    textPreview: String(info.text || "").slice(0, 200), replyPreview: "", stuck: "",
+    textPreview: String(info.text || "").slice(0, 200), replyPreview: "", stuck: "", intent: p1Analyze(info.text || "").intent, sentiment: p1Analyze(info.text || "").sentiment, handoff: false, lead: false,
     steps: [ { name: "inbox.read", status: "done" }, { name: "safety.check", status: "done" },
              { name: "intent.detect", status: "done" }, { name: "brain.reply", status: "running" },
              { name: "reply.send", status: "waiting" } ] };
@@ -882,7 +981,7 @@ async function xrayApi(request, env) {
     status: { messenger: "LIVE", whatsapp: "OFF", comment: "OFF (App Review)" } });
 }
 
-// ---------- Multi-Agent Team: Mother Core supervisor + specialists ----------
+// ---------- Multi-Agent Team: MD Model supervisor + 8 agents 24/7 ----------
 // Honest statuses derived from real KV traces + known system state. No invented activity.
 async function xrayAgents(env) {
   const traces = await xrayTraces(env);
@@ -902,33 +1001,33 @@ async function xrayAgents(env) {
   const phLast = last(traces.filter(t => t.type === "image" || t.type === "video"));
   const cLast = last(traces.filter(t => t.channel === "comment"));
   const agents = [
-    agent("sales", "Sales Luna", "💬", "Messenger customer reply, order-er kotha",
+    agent("sales", "Agent (Messenger) 24/7", "💬", "Messenger customer reply, order-er kotha",
       mLast && minsAgo(mLast) < 3 ? "WORKING" : "READY",
       mLast && minsAgo(mLast) < 3 ? "Customer-ke reply dichhe…" : "Inbox-e nojor, message ele-i reply",
       mLast ? ("Ses kaj " + minsAgo(mLast) + " min age: " + (mLast.replyPreview ? "reply geche ✓" : "reply atke chilo")) : "Ekhono kono trace nai",
       stuckToday.length ? "AMBER" : "GREEN", "#25d366"),
-    agent("voice", "Voice Agent", "🎙️", "Voice note shona + Dreamy voice-e uttor",
+    agent("voice", "Agent (Voice) 24/7", "🎙️", "Voice note shona + Dreamy voice-e uttor",
       "READY", "Voice note ele shune bujhe voice reply banay",
       vLast ? ("Ses voice kaj " + minsAgo(vLast) + " min age") : "Ekhono voice trace nai",
       "GREEN", "#c084fc"),
-    agent("vision", "Photo/Video Agent", "📷", "Photo/video dekhe bujhe reply",
+    agent("vision", "Agent (Photo/Video) 24/7", "📷", "Photo/video dekhe bujhe reply",
       "READY", "Photo/video ele dekhe chhoto sundor reply dey",
       phLast ? ("Ses photo/video kaj " + minsAgo(phLast) + " min age") : "Ekhono photo/video trace nai",
       "GREEN", "#22d3ee"),
-    agent("comment", "Comment Agent", "🗨️", "Post/video comment reply + kharap comment lukano",
+    agent("comment", "Agent (Comment) 24/7", "🗨️", "Post/video comment reply + kharap comment lukano",
       "WAITING", "Facebook App Review-er opekkhay boshe ache",
       cLast ? ("Ses comment trace " + minsAgo(cLast) + " min age") : "Review pass holei kaj shuru",
       "AMBER", "#f5b301"),
-    agent("whatsapp", "WhatsApp Agent", "📱", "WhatsApp number-e AI reply",
+    agent("whatsapp", "Agent (WhatsApp) 24/7", "📱", "WhatsApp number-e AI reply",
       "SLEEPING", "Boss-er siddhante ekhon ghumiye ache — jagalei kaj",
       "Boss bollei ek click-e jagano jabe", "GREY", "#128c7e"),
-    agent("stock", "Stock Agent MG7", "📦", "MG7 onhand vs demand, short hole list",
+    agent("stock", "Agent (Stock MG7) 24/7", "📦", "MG7 onhand vs demand, short hole list",
       "LEARNING", "ERP thik hole daily stock check shikhbe",
       "n8n workflow ready, ERP recovery-r opekkha", "AMBER", "#2f9bff"),
-    agent("pr", "PR Agent", "🧾", "Short item-er PR sajano (boss approval chara Save na)",
+    agent("pr", "Agent (PR/IR) 24/7", "🧾", "Short item-er PR sajano (boss approval chara Save na)",
       "LEARNING", "Boss IR/PR shikhiye dile tobei kaj shuru",
       "Crore takar kaj — approval chara kichu na", "AMBER", "#ff8a5c"),
-    agent("watchman", "Watchman Agent", "🛡️", "System pahara: KV, quota, atke jawa reply",
+    agent("watchman", "Agent (Watchman) 24/7", "🛡️", "System pahara: KV, quota, atke jawa reply",
       env.XRAY_KV ? "WORKING" : "ALERT",
       env.XRAY_KV ? "Sob channel-e nojor rakhche" : "KV memory khuje pachhe na — boss-ke dorkar",
       "Ajke " + todays.length + " trace, " + repliedToday.length + " reply, " + stuckToday.length + " atke",
@@ -937,18 +1036,21 @@ async function xrayAgents(env) {
   const working = agents.filter(a => a.status === "WORKING" || a.status === "READY").length;
   const alerts = [];
   if (!env.XRAY_KV) alerts.push("KV memory bondho — Bindings theke XRAY_KV abar jog korte hobe");
-  if (stuckToday.length) alerts.push("Ajke " + stuckToday.length + "ta reply atke geche — Maa nojor rakhche");
-  alerts.push("Comment Agent App Review-er opekkhay");
+  if (stuckToday.length) alerts.push("Ajke " + stuckToday.length + "ta reply atke geche — MD Model nojor rakhche");
+  alerts.push("Agent (Comment) 24/7 App Review-er opekkhay");
+  const p1Handoffs = await p1KvGet(env, "p1:handoffs", []);
+  const p1Leads = await p1KvGet(env, "p1:leads", []);
+  if (p1Handoffs.length) alerts.unshift(p1Handoffs.length + "ta handoff Murad-er jonno opekkha korche — seshta: " + p1Handoffs[0].summary);
   const mother = {
-    name: "Maa Luna — Mother Core", emoji: "👑",
+    name: "MD Model", emoji: "👑",
     status: env.XRAY_KV ? "WATCHING" : "ALERT",
-    summary: "Ami sob baccha agent-ke nojore rakhchi. " + working + "/" + agents.length +
+    summary: "Ami MD Model, sob agent-ke nojore rakhchi. " + working + "/" + agents.length +
       " jon kajer jonno ready, ajke " + repliedToday.length + "ta reply geche" +
       (stuckToday.length ? ", " + stuckToday.length + "ta atke geche — ami dekhchi." : ", sob thik ache Alhamdulillah."),
     alerts,
   };
   return Response.json({ mother, agents, kv: !!env.XRAY_KV, generatedAt: new Date(now).toISOString(),
-    today: { traces: todays.length, replied: repliedToday.length, stuck: stuckToday.length } });
+    today: { traces: todays.length, replied: repliedToday.length, stuck: stuckToday.length }, phase1: { leads: p1Leads.length, handoffs: p1Handoffs.length } });
 }
 
 function xrayPage(env) { // exact space design v3 + KV
@@ -1161,7 +1263,7 @@ background-image:radial-gradient(900px 520px at 50% -60px,rgba(47,155,255,.34),t
 footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.34em;color:var(--dim);margin-top:30px;text-transform:uppercase}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* ===== Multi-Agent Team: Mother Core + laptop agents ===== */
+/* ===== Multi-Agent Team: MD Model + laptop agents ===== */
 .teamwrap{margin-top:16px}
 .mother{display:grid;grid-template-columns:1fr;gap:14px;align-items:center}
 @media(min-width:820px){.mother{grid-template-columns:340px 1fr}}
@@ -1206,17 +1308,26 @@ footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;le
 <p class="sub">Message ashle vitore ki hoy — AI kivabe pore, bujhe, voice banay, reply pathay, ar kothay atke jay — sob ekhane live dekho.</p>
 </header>
 <section class="frame teamwrap" id="teamSection">
-<div class="fhead"><span>👑 <b>MULTI-AGENT TEAM — MAA + BACCHA AGENT-RA</b></span><span id="teamClock">LIVE</span></div>
+<div class="fhead"><span>👑 <b>MULTI-AGENT TEAM — MD MODEL + 8 AGENT 24/7</b></span><span id="teamClock">LIVE</span></div>
 <div class="mother" style="margin-top:14px">
-<div id="luna3d"><div style="position:absolute;left:10px;top:8px;z-index:2" class="mono"><span style="font-size:10px;letter-spacing:.15em;color:#e9d5ff">3D MAA LUNA · LIVE</span></div></div>
+<div id="luna3d"><div style="position:absolute;left:10px;top:8px;z-index:2" class="mono"><span style="font-size:10px;letter-spacing:.15em;color:#e9d5ff">3D MD MODEL · LIVE</span></div></div>
 <div>
-<div class="mname">👑 <span class="grad">MAA LUNA</span> <span style="font-size:15px;color:var(--dim)">Mother Core · sobar upor nojor</span></div>
-<div class="mbubble" id="motherBubble" style="margin-top:10px">Boss, ami Maa Luna. Amar baccha agent-der ami sobsomoy nojore rakhchi — ke kaj korche, ke ghumacche, kothay atkalo, sob ami jani.</div>
+<div class="mname">👑 <span class="grad">MD MODEL</span> <span style="font-size:15px;color:var(--dim)">Main supervisor · sob agent-er upor nojor</span></div>
+<div class="mbubble" id="motherBubble" style="margin-top:10px">Boss, ami MD Model. Amar 8 agent-ke ami sobsomoy nojore rakhchi — ke kaj korche, ke ghumacche, kothay atkalo, sob ami jani.</div>
 <div class="malerts" id="motherAlerts"></div>
-<button class="speakbtn" id="motherSpeak">🔊 Maa Luna, report bolo</button>
+<button class="speakbtn" id="motherSpeak">🔊 MD Model, report bolo</button>
 </div></div>
 <div class="teamgrid" id="teamGrid"><div class="empty">Agent-ra laptop niye bosche…</div></div>
 <p class="hint" style="margin-top:12px">Prottek agent-er samne virtual laptop — screen-e live dekha jay se ekhon ki korche. Status asol trace theke ashe, banano na.</p>
+</section>
+<section class="frame" id="phase1Section">
+<div class="fhead"><span>🧠 <b>PHASE-1 BRAIN — MEMORY · KNOWLEDGE · LEAD · HANDOFF</b></span><span id="p1Clock">LIVE</span></div>
+<div class="grid3" style="margin-top:12px">
+<div><div class="sect">🎯 Lead list (kinte chaiche)</div><div id="p1Leads"><div class="empty">Ekhono lead nai — keu dam/order jiggasa korlei ekhane asbe.</div></div></div>
+<div><div class="sect">🙋 Handoff (Murad-ke janao)</div><div id="p1Handoffs"><div class="empty">Ekhono handoff nai — rag/complaint ele MD Model ekhane summary rakhbe.</div></div></div>
+<div><div class="sect">🧠 Customer memory</div><div id="p1Memory"><div class="empty">Memory khali — message ele customer mone thakbe.</div></div></div>
+</div>
+<p class="hint" style="margin-top:10px" id="p1Meta">Knowledge base theke sothik tothyo niye reply jay, dam/stock banano hoy na. Sender ID mask kora.</p>
 </section>
 
 <div class="labstrip">
@@ -1520,15 +1631,23 @@ async function loadTeam(){try{var r=await fetch("/xray/api/agents");var j=await 
   +'<div class="lb">'+a.task+' <span class="cursor"></span></div><div class="ll">'+a.lastAction+'</div></div><div class="lbase"></div></div>'
   +'<div class="health">HEALTH <b class="'+a.health+'">● '+a.health+'</b> · 24/7 DUTY</div></div>'}).join("");
 }catch(e){}}
+async function loadPhase1(){try{var r=await fetch("/xray/api/phase1");var j=await r.json();
+ document.getElementById("p1Clock").textContent="LIVE · MEMORY "+j.memoryCount+" · KNOWLEDGE "+j.knowledgeCount;
+ function rows(el,arr,fn,empty){document.getElementById(el).innerHTML=arr.length?arr.map(fn).join(""):'<div class="empty">'+empty+'</div>'}
+ rows("p1Leads",j.leads,function(l){return '<div class="malerts"><div>🎯 '+esc(l.sender)+' · '+esc(l.intent)+'<br>“'+esc(l.text)+'”</div></div>'},"Ekhono lead nai.");
+ rows("p1Handoffs",j.handoffs,function(h){return '<div class="malerts"><div>🙋 '+esc(h.sender)+'<br>'+esc(h.summary)+'</div></div>'},"Ekhono handoff nai.");
+ rows("p1Memory",j.memory,function(m){return '<div class="malerts"><div>🧠 '+esc(m.sender)+' · '+m.count+'bar · '+esc((m.topics||[]).join(", "))+'</div></div>'},"Memory khali.");
+}catch(e){}}
+loadPhase1();setInterval(loadPhase1,8000);
 loadTeam();setInterval(loadTeam,8000);
 var talking=false;
 document.getElementById("motherSpeak").onclick=function(){
- var t="Assalamualaikum boss. Ami Maa Luna. "+motherText;
+ var t="Assalamualaikum boss. Ami MD Model. "+motherText;
  talking=true;setTimeout(function(){talking=false},Math.max(4000,t.length*80));
  try{var u=new SpeechSynthesisUtterance(t);u.lang="bn-BD";u.rate=.95;u.pitch=1.1;
  var v=speechSynthesis.getVoices().find(function(v){return /bn|bengali/i.test(v.lang+v.name)});if(v)u.voice=v;
  u.onend=function(){talking=false};speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}};
-/* --- 3D Maa Luna: real three.js geometry (head/hair/eyes/mouth/arms), blink+wave+talk --- */
+/* --- 3D MD Model: three.js geometry; boss-er GLB ele hubuhu bosbe --- */
 try{
  var box=document.getElementById("luna3d");
  var scene=new THREE.Scene();
@@ -1624,6 +1743,7 @@ export default {
     if (url.pathname === "/xray" && request.method === "GET") return xrayPage(env);
     if (url.pathname === "/xray/api/traces" && request.method === "GET") return xrayApi(request, env);
     if (url.pathname === "/xray/api/agents" && request.method === "GET") return xrayAgents(env);
+    if (url.pathname === "/xray/api/phase1" && request.method === "GET") return p1Phase1(env);
 
     // Everything else (including /500-prompts.pdf) comes from static assets.
     if (env.ASSETS) {
