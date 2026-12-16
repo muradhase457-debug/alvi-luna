@@ -883,195 +883,507 @@ async function xrayApi(request, env) {
 }
 function xrayPage(env) {
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>MURAD AGENT — X-RAY LIVE</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MURAD AGENT — X-RAY LIVE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800;900&family=Hind+Siliguri:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+:root{--bg:#030a17;--surface:#081426;--surface2:#0a1a30;--text:#eaf4ff;--dim:#8fb3d9;--border:#17365c;--cyan:#22d3ee;--blue:#2f9bff;--green:#25d366;--amber:#f5b301;--red:#ff4d5e;--purple:#c084fc;--violet:#a78bfa}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;
-background:radial-gradient(900px 500px at 50% -80px,#0b2a5b 0%,#04122e 45%,#010409 100%);min-height:100vh}
-.wrap{max-width:1120px;margin:auto;padding:16px 14px 40px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.lab{color:#7dd3fc;font-size:11px;letter-spacing:2px;font-weight:700}
-.livechip{color:#4ade80;border:1px solid #166534;background:rgba(22,101,52,.25);padding:5px 12px;border-radius:999px;font-weight:800;font-size:12px}
-.livechip i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:6px;box-shadow:0 0 10px #4ade80;animation:pulse 1.6s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-h1{font-size:clamp(38px,10vw,76px);margin:8px 0 2px;letter-spacing:1px;line-height:1;text-shadow:0 0 34px rgba(56,189,248,.45)}
-h1 b{color:#38bdf8}.sub{color:#93c5fd;letter-spacing:3px;font-weight:700;font-size:clamp(11px,3vw,15px)}
-.pill{display:inline-block;margin-top:12px;background:linear-gradient(90deg,#0284c7,#2563eb);color:#fff;font-weight:900;
-padding:7px 20px;border-radius:10px;letter-spacing:1px;box-shadow:0 0 24px rgba(37,99,235,.65)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
-@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
-.stat{border:1px solid #1d4ed8;border-radius:14px;padding:12px;background:rgba(2,16,43,.72);text-align:center;box-shadow:inset 0 0 24px rgba(37,99,235,.18)}
-.stat b{display:block;font-size:28px;color:#7dd3fc}.stat span{font-size:11px;color:#94a3b8;letter-spacing:1px}
-.card{border:1px solid #1e40af;border-radius:18px;padding:18px;margin-top:16px;
-background:radial-gradient(circle at 50% 34%,rgba(14,64,140,.55),rgba(1,8,26,.92) 72%);box-shadow:0 0 0 1px rgba(56,189,248,.08),0 18px 44px rgba(0,0,0,.5)}
-.card h2{margin:0 0 4px;font-size:15px;letter-spacing:2px;color:#bae6fd}
-.card .hint{color:#7c93b8;font-size:12.5px;margin:0 0 10px}
-.orbit{position:relative;height:360px;margin-top:6px}
-.ring{position:absolute;left:50%;top:50%;border:1px dashed rgba(56,189,248,.4);border-radius:50%;transform:translate(-50%,-50%)}
-.r1{width:210px;height:210px;animation:spin 26s linear infinite}.r2{width:320px;height:320px;animation:spin 44s linear infinite reverse}
-@keyframes spin{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(360deg)}}
-.core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:148px;height:148px;border-radius:50%;
-background:radial-gradient(circle at 38% 32%,#7dd3fc,#0369a1 46%,#082f5e 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;
-box-shadow:0 0 44px rgba(56,189,248,.85),0 0 110px rgba(37,99,235,.5);text-align:center;z-index:2}
-.core .face{font-size:44px;line-height:1}.core b{letter-spacing:2px;font-size:13px}.core span{font-size:10px;color:#bae6fd;letter-spacing:1px}
-.chan{position:absolute;z-index:3;border:1px solid #2563eb;border-radius:16px;padding:11px 14px;background:rgba(3,14,38,.94);
-text-align:center;min-width:118px;box-shadow:0 0 22px rgba(37,99,235,.45)}
-.chan .ic{font-size:24px}.chan b{display:block;margin:2px 0}.chan small{color:#94a3b8}
-.c-m{left:0;top:26px}.c-w{right:0;top:26px}.c-c{left:50%;bottom:0;transform:translateX(-50%)}
-@media(max-width:560px){.orbit{height:400px}.chan{min-width:104px;padding:9px 8px}.r2{width:290px;height:290px}}
-.live{color:#4ade80;font-weight:900}.off{color:#f87171;font-weight:900}
-.skills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.skill{border:1px solid #1e3a5f;background:rgba(2,16,43,.8);border-radius:999px;padding:6px 13px;font-size:12.5px}
-.flowcard{border-color:#14532d;background:radial-gradient(circle at 50% 0%,rgba(20,83,45,.5),rgba(1,12,8,.94) 72%)}
-.flowcard h2{color:#bbf7d0}
-.flow{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:14px 2px 8px}
-.fnode{flex:1 0 128px;border:1.5px solid #22c55e;border-radius:16px;padding:14px 10px;text-align:center;background:rgba(2,24,14,.92);
-box-shadow:0 0 20px rgba(34,197,94,.35);position:relative}
-.fnode .ic{font-size:27px}.fnode b{display:block;margin:6px 0 2px;font-size:13.5px;color:#dcfce7}.fnode small{color:#86a893;font-size:11.5px}
-.fnode .st{display:block;margin-top:8px;font-size:11px;font-weight:900;letter-spacing:1px}
-.fnode.done{border-color:#4ade80;box-shadow:0 0 30px rgba(74,222,128,.75)}.fnode.done .st{color:#4ade80}
-.fnode.stuck{border-color:#f87171;box-shadow:0 0 30px rgba(248,113,113,.7)}.fnode.stuck .st{color:#f87171}
-.fnode.waiting,.fnode.running{opacity:.55;border-color:#365a45;box-shadow:none}.fnode.waiting .st,.fnode.running .st{color:#7c93b8}
-.arrow{flex:0 0 30px;display:flex;align-items:center;justify-content:center;color:#4ade80;font-size:20px;text-shadow:0 0 12px #22c55e}
-.journey{margin-top:10px;border:1px solid #14532d;border-radius:14px;padding:13px;background:rgba(1,16,10,.75);font-size:14px;line-height:1.65}
-.grid{display:grid;grid-template-columns:1fr;gap:16px}@media(min-width:860px){.grid{grid-template-columns:1.55fr 1fr}}
-.trace{border:1px solid #1e3a5f;border-radius:14px;padding:13px;margin:10px 0;background:rgba(3,12,32,.85)}
-.trace .meta{color:#8fb3d9;font-size:12px}.trace .msg{margin:7px 0;font-size:15px;word-break:break-word}
-.trace .rep{color:#bbf7d0;word-break:break-word}.trace .warn{color:#fca5a5}
-.step{font-size:11px;padding:3px 9px;border-radius:999px;background:#12233f;margin:2px 3px 2px 0;display:inline-block;border:1px solid #1e3a5f}
-.step.done{color:#4ade80;border-color:#166534}.step.stuck{color:#f87171;border-color:#7f1d1d}.step.waiting,.step.running{color:#7c93b8}
-.phone{max-width:330px;margin:8px auto 0;border:2px solid #1d4ed8;border-radius:34px;padding:14px 12px 20px;background:#020a1d;box-shadow:0 0 34px rgba(37,99,235,.4)}
-.notch{width:110px;height:6px;border-radius:4px;background:#1e3a5f;margin:0 auto 14px}
-.bub{max-width:86%;padding:10px 13px;border-radius:18px;margin:9px 0;font-size:14.5px;line-height:1.5;word-break:break-word}
-.bub.in{background:#16283f;border-bottom-left-radius:5px}.bub.out{background:linear-gradient(135deg,#0284c7,#2563eb);margin-left:auto;border-bottom-right-radius:5px;color:#fff}
-.who{color:#7c93b8;font-size:11.5px;margin:10px 2px 0}
-.bar{height:11px;background:#12233f;border-radius:7px;margin:5px 0 13px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8);border-radius:7px;box-shadow:0 0 12px rgba(56,189,248,.8)}
-.bar.g i{background:linear-gradient(90deg,#15803d,#4ade80)}
-.summary{font-size:15.5px;line-height:1.85}
-button{font-size:15px;padding:10px 22px;border-radius:12px;border:1px solid #2563eb;background:linear-gradient(90deg,#0284c7,#2563eb);
-color:#fff;font-weight:900;cursor:pointer;box-shadow:0 0 18px rgba(37,99,235,.55)}
-.empty{text-align:center;color:#93c5fd;padding:26px 10px;font-size:15px;line-height:1.8}
-.small{color:#7c93b8;font-size:12.5px}.foot{text-align:center;color:#47617f;font-size:12px;margin-top:22px;letter-spacing:1px}
+body{margin:0;color:var(--text);font-family:"Hind Siliguri",system-ui,sans-serif;background:var(--bg);min-height:100vh;overflow-x:hidden;
+background-image:radial-gradient(900px 520px at 50% -60px,rgba(47,155,255,.34),transparent 65%),radial-gradient(620px 420px at 92% 4%,rgba(37,211,102,.13),transparent 65%),radial-gradient(620px 520px at 4% 38%,rgba(34,211,238,.11),transparent 65%),linear-gradient(rgba(47,155,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(47,155,255,.055) 1px,transparent 1px);background-size:auto,auto,auto,34px 34px,34px 34px}
+.wrap{max-width:1152px;margin:auto;padding:18px 12px 40px}
+@media(min-width:640px){.wrap{padding:22px 20px 40px}}
+.mono{font-family:"IBM Plex Mono",monospace}.disp{font-family:Archivo,sans-serif}
+.frame{position:relative;background:linear-gradient(160deg,rgba(18,46,82,.58),rgba(5,15,30,.88));border:1px solid var(--border);box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(124,199,255,.08);padding:16px;margin-top:16px}
+.frame:before,.frame:after{content:"";position:absolute;width:15px;height:15px;pointer-events:none}
+.frame:before{top:-1px;left:-1px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan)}
+.frame:after{bottom:-1px;right:-1px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan)}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.fhead b{color:var(--text)}
+/* poster header */
+.poster{text-align:center;padding:14px 0 4px}
+.poster .l1{font-family:Archivo,sans-serif;font-weight:900;text-transform:uppercase;font-size:26px;line-height:1.05;color:#dbe9f7;letter-spacing:.01em}
+@media(min-width:640px){.poster .l1{font-size:48px}}
+.wa-grad{background:linear-gradient(180deg,#8ff5b4,#25d366 55%,#0e9f4e);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(37,211,102,.55))}
+.poster .l2{font-family:Archivo,sans-serif;font-weight:900;text-transform:uppercase;font-size:64px;line-height:.92;letter-spacing:.01em;background:linear-gradient(180deg,#7cc7ff,#2f9bff 55%,#0b6fe0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 26px rgba(47,155,255,.65))}
+@media(min-width:640px){.poster .l2{font-size:118px}}
+.pill{display:inline-block;margin-top:14px;background:linear-gradient(90deg,#1d8fff,#35b6ff);color:#02121f;font-family:Archivo,sans-serif;font-weight:900;letter-spacing:.18em;font-size:12px;padding:9px 22px;border-radius:8px;box-shadow:0 0 28px rgba(47,155,255,.75)}
+.sub{max-width:576px;margin:14px auto 0;color:var(--dim);font-size:15px;line-height:1.55}
+/* lab strip */
+.labstrip{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:26px;align-items:flex-end}
+.labstrip .t{font-family:Archivo,sans-serif;font-weight:900;font-size:19px;letter-spacing:.04em}
+.labstrip .s{font-family:"IBM Plex Mono",monospace;color:var(--blue);font-size:11px;letter-spacing:.16em;margin-top:3px}
+.tele{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--dim);text-align:right;line-height:1.7;letter-spacing:.06em}
+.tele .g{color:var(--green)}.tele .r{color:var(--red)}.tele .w{color:#fff}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+.chip{font-family:"IBM Plex Mono",monospace;font-size:11px;padding:6px 11px;border:1px solid var(--border);color:var(--dim);background:rgba(8,20,38,.7);transition:all .35s}
+.chip.active{background:var(--blue);color:#02121f;font-weight:600;box-shadow:0 0 18px rgba(47,155,255,.8);border-color:var(--blue)}
+.chip.done{color:var(--green);border-color:rgba(37,211,102,.55)}
+.chip.stuck{color:#fff;background:var(--red);border-color:var(--red);box-shadow:0 0 18px rgba(255,77,94,.8)}
+.caption{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.3em;color:var(--dim);margin-top:10px;text-transform:uppercase}
+/* orbit + telemetry */
+.grid21{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+@media(min-width:900px){.grid21{grid-template-columns:2fr 1fr}}
+.grid21 .frame{margin-top:0}
+.scan{position:absolute;left:0;right:0;height:64px;top:-70px;background:linear-gradient(180deg,transparent,rgba(34,211,238,.13),transparent);animation:scan 5.5s linear infinite;pointer-events:none}
+@keyframes scan{to{transform:translateY(640px)}}
+.orbit{position:relative;max-width:560px;margin:8px auto 0;aspect-ratio:1/1}
+@media(min-width:640px){.orbit{aspect-ratio:4/3.4}}
+.globe{position:absolute;inset:12% 16%;border-radius:50%;background:radial-gradient(circle at 42% 36%,rgba(124,199,255,.4),rgba(20,121,230,.22) 45%,rgba(3,10,23,.05) 72%);box-shadow:0 0 70px rgba(47,155,255,.4),inset 0 0 60px rgba(47,155,255,.35)}
+.star{position:absolute;width:2px;height:2px;border-radius:50%;background:#bfe1ff;opacity:.75}
+.ring{position:absolute;inset:7% 3%;border:1.5px dashed rgba(124,199,255,.4);border-radius:50%;animation:spin 46s linear infinite}
+.ring.r2{inset:14% 8%;transform:rotate(24deg);animation:spinr 64s linear infinite;border-color:rgba(34,211,238,.32)}
+.ring.r3{inset:20% 15%;transform:rotate(-18deg);animation:spin 80s linear infinite;border-color:rgba(37,211,102,.25)}
+@keyframes spin{to{rotate:360deg}}@keyframes spinr{to{rotate:-360deg}}
+.spokes{position:absolute;inset:0;width:100%;height:100%}
+.spokes line{stroke:rgba(143,179,217,.4);stroke-width:1.4;stroke-dasharray:4 5}
+.spokes line.active{stroke:var(--cyan);stroke-width:2.6;animation:dash 1s linear infinite;filter:drop-shadow(0 0 5px var(--cyan))}
+@keyframes dash{to{stroke-dashoffset:-18}}
+.core{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);text-align:center;z-index:3}
+.core .orb{width:76px;height:76px;margin:auto;border-radius:50%;display:grid;place-items:center;font-size:38px;color:#fff;background:radial-gradient(circle at 35% 30%,#6fc3ff,#1479e6 55%,#0a4fa8);border:2px solid #bfe1ff;box-shadow:0 0 44px rgba(47,155,255,.9),0 0 0 0 rgba(47,155,255,.55);animation:corepulse 2.2s infinite}
+@media(min-width:640px){.core .orb{width:96px;height:96px}}
+.core.stuck .orb{background:radial-gradient(circle at 35% 30%,#ff9aa5,#e63245 55%,#8f1220);box-shadow:0 0 44px rgba(255,77,94,.9)}
+@keyframes corepulse{0%{box-shadow:0 0 44px rgba(47,155,255,.9),0 0 0 0 rgba(47,155,255,.5)}70%{box-shadow:0 0 44px rgba(47,155,255,.9),0 0 0 26px rgba(47,155,255,0)}100%{box-shadow:0 0 44px rgba(47,155,255,.9),0 0 0 0 rgba(47,155,255,0)}}
+.core .tag{margin-top:8px;display:inline-block;background:rgba(3,10,23,.85);border:1px solid var(--border);padding:4px 12px;font-family:Archivo,sans-serif;font-weight:900;letter-spacing:.12em;font-size:13px}
+.core .tag small{display:block;font-family:"IBM Plex Mono",monospace;font-weight:500;color:var(--cyan);font-size:9.5px;letter-spacing:.2em}
+.orbnode{position:absolute;transform:translate(-50%,-50%);text-align:center;z-index:3;cursor:pointer;background:none;border:0;color:var(--text);font-family:inherit;padding:0}
+.orbnode .o{width:56px;height:56px;margin:auto;border-radius:50%;display:grid;place-items:center;font-size:25px;font-weight:900;color:#fff;border:2px solid;animation:floaty 4.6s ease-in-out infinite}
+@media(min-width:640px){.orbnode .o{width:68px;height:68px}}
+@keyframes floaty{0%,100%{translate:0 0}50%{translate:0 -7px}}
+.orbnode .lb{margin-top:5px;display:inline-block;background:rgba(3,10,23,.88);border:1px solid var(--border);padding:2px 8px;font-size:11px;font-weight:700;white-space:nowrap}
+.orbnode .lb i{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:9.5px}
+.on{color:var(--green)}.off{color:var(--red)}
+.orbnode.dim{opacity:.45;filter:saturate(.35)}
+.orbnode.active .o{box-shadow:0 0 0 3px var(--cyan),0 0 34px var(--cyan)!important}
+.packet{position:absolute;width:13px;height:13px;border-radius:50%;background:#a5f3fc;box-shadow:0 0 18px 5px rgba(34,211,238,.9);transform:translate(-50%,-50%);z-index:4;pointer-events:none}
+.draft{margin-top:12px;border:1px solid rgba(47,155,255,.55);background:rgba(3,10,23,.82);box-shadow:0 0 20px rgba(47,155,255,.25);padding:10px 12px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;line-height:1.6;color:#cfe7ff}
+@media(min-width:900px){.draft{position:absolute;left:16px;bottom:16px;width:46%;margin:0}}
+.draft b{color:var(--blue);letter-spacing:.1em}.draft.bad{border-color:var(--red)}.draft.bad b{color:var(--red)}
+/* telemetry rail */
+.wave{width:100%;height:54px;margin:10px 0 4px}
+.wave polyline{fill:none;stroke:var(--cyan);stroke-width:2;filter:drop-shadow(0 0 6px rgba(34,211,238,.8))}
+.wave.run polyline{stroke-dasharray:7 6;animation:dash 1s linear infinite}
+.sect{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.18em;color:var(--dim);margin:16px 0 8px;text-transform:uppercase}
+.bar-row{display:grid;grid-template-columns:86px 1fr 26px;gap:9px;align-items:center;margin:7px 0;font-family:"IBM Plex Mono",monospace;font-size:10.5px}
+.track{height:7px;border-radius:99px;background:rgba(143,179,217,.16);overflow:hidden}
+.fill{height:100%;border-radius:99px;transition:width .7s}
+.speed{display:flex;align-items:flex-end;gap:4px;height:44px}
+.speed i{flex:1;background:linear-gradient(180deg,#fff,var(--blue));box-shadow:0 0 9px rgba(47,155,255,.7);min-height:3px}
+.readout div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(23,54,92,.65);font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--dim)}
+.readout b{color:#fff}.readout .g{color:var(--green)}.readout .c{color:var(--cyan)}.readout .a{color:var(--amber)}.readout .r{color:var(--red)}
+.queue{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.queue i{height:11px;background:rgba(143,179,217,.14);border:1px solid rgba(23,54,92,.7)}
+.queue i.lit{background:linear-gradient(180deg,#fff,var(--blue));box-shadow:0 0 8px rgba(47,155,255,.8)}
+.hint{font-size:12px;color:var(--dim);margin-top:7px}
+</style>
+<style>
+/* green n8n node flow */
+.nodeframe{background:radial-gradient(760px 300px at 50% -40px,rgba(37,211,102,.24),transparent 65%),linear-gradient(170deg,rgba(6,32,24,.72),rgba(3,14,18,.94));border-color:rgba(37,211,102,.4)}
+.nodeframe:before{border-color:var(--green)}.nodeframe:after{border-color:var(--green)}
+.nf-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.nf-title{font-family:Archivo,sans-serif;font-weight:900;font-size:20px;line-height:1.15;text-transform:uppercase}
+@media(min-width:640px){.nf-title{font-size:30px}}
+.nf-title .amber{color:var(--amber)}
+.nf-sub{color:#9fd8b4;font-size:14px;margin-top:6px;max-width:560px;line-height:1.5}
+.flowchip{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--green);border:1px solid rgba(37,211,102,.6);padding:7px 12px;background:rgba(37,211,102,.08);box-shadow:0 0 16px rgba(37,211,102,.25);white-space:nowrap}
+.canvas{position:relative;height:430px;margin-top:10px}
+@media(min-width:640px){.canvas{height:500px}}
+.wires{position:absolute;inset:0;width:100%;height:100%}
+.wires path{fill:none;stroke:rgba(190,242,208,.65);stroke-width:2}
+.wires path.tool{stroke-width:1.6;stroke-dasharray:5 6;opacity:.4}
+.wires path.tool.active{opacity:1;animation:dash 1s linear infinite;filter:drop-shadow(0 0 5px currentColor)}
+.port{fill:#4ade80;filter:drop-shadow(0 0 6px #25d366)}
+.node{position:absolute;transform:translate(-50%,-50%);width:18%;text-align:center;z-index:2;background:none;border:0;color:inherit;font-family:inherit;padding:0;cursor:pointer}
+.node .box{min-height:54px;border-radius:12px;border:2px solid;display:grid;place-items:center;font-size:25px;color:#fff;padding:8px 4px;transition:all .35s}
+.node .nl{margin-top:6px;font-size:11.5px;font-weight:700;color:#eafff1;line-height:1.25}
+@media(min-width:640px){.node .nl{font-size:12.5px}}
+.node .ns{font-family:"IBM Plex Mono",monospace;font-size:8.5px;color:#9fd8b4;letter-spacing:.06em;margin-top:2px}
+.node.active .box{animation:nodepulse 1.1s infinite}
+.node.active .ns{color:var(--cyan)}
+.node.done .nl:before{content:"✓ ";color:var(--green)}
+.node.stuck .box{background:linear-gradient(160deg,rgba(255,77,94,.4),rgba(60,4,12,.9))!important;border-color:var(--red)!important;box-shadow:0 0 26px rgba(255,77,94,.75)!important}
+.node.stuck .nl:before{content:"✕ ";color:var(--red)}
+.node.dim{opacity:.45;filter:saturate(.35)}
+@keyframes nodepulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.65),0 0 26px rgba(37,211,102,.7)}70%{box-shadow:0 0 0 16px rgba(74,222,128,0),0 0 26px rgba(37,211,102,.7)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0),0 0 26px rgba(37,211,102,.7)}}
+.gpacket{position:absolute;width:14px;height:14px;border-radius:50%;background:#bbf7d0;box-shadow:0 0 20px 6px rgba(37,211,102,.95);transform:translate(-50%,-50%);z-index:3;pointer-events:none}
+.gtrail{position:absolute;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 12px 3px rgba(255,255,255,.8);transform:translate(-50%,-50%);z-index:3;pointer-events:none}
+.narr-grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:8px}
+@media(min-width:640px){.narr-grid{grid-template-columns:1fr 1fr}}
+.narr{border:1px solid rgba(37,211,102,.45);background:rgba(2,18,12,.75);padding:14px}
+.narr p{font-size:15px;line-height:1.6;color:#dcfce7;margin:8px 0 0}
+.narr .intent{color:var(--cyan);font-family:"IBM Plex Mono",monospace;font-size:11.5px;margin-top:8px}
+.chat{border:1px solid var(--border);background:rgba(3,10,23,.72);padding:14px}
+.bub{max-width:86%;padding:10px 13px;border-radius:16px;font-size:14.5px;line-height:1.5;margin-top:10px;word-break:break-word}
+.bub.in{margin-left:auto;background:linear-gradient(150deg,#2f9bff,#0b6fe0);color:#fff;border-bottom-right-radius:4px;box-shadow:0 0 18px rgba(47,155,255,.45)}
+.bub.out{margin-right:auto;background:rgba(37,211,102,.16);border:1px solid rgba(37,211,102,.5);color:#dcfce7;border-bottom-left-radius:4px}
+.bub.bad{background:rgba(255,77,94,.14);border-color:rgba(255,77,94,.6);color:#ffe4e6}
+.cap{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--dim);margin-top:5px}
+.cap.r{text-align:right}
+.typing{display:inline-flex;gap:5px;padding:12px 14px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--cyan);animation:bounce 1s infinite}
+.typing i:nth-child(2){animation-delay:.18s}.typing i:nth-child(3){animation-delay:.36s}
+@keyframes bounce{0%,100%{translate:0 0;opacity:.5}50%{translate:0 -6px;opacity:1}}
+/* flow strip + journey */
+.strip{display:flex;align-items:flex-end;gap:3px;height:44px;margin-top:12px}
+.strip i{flex:1;min-height:5px;border-radius:2px 2px 0 0}
+.journey-grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+@media(min-width:900px){.journey-grid{grid-template-columns:1fr 1.6fr 1fr}}
+.jcard{border:1px solid var(--border);background:rgba(3,10,23,.65);padding:14px}
+.avatar{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-family:Archivo,sans-serif;font-weight:900;color:#fff;flex:none}
+.rowflex{display:flex;gap:11px;align-items:center}
+.prog{height:6px;border-radius:99px;background:rgba(143,179,217,.16);margin:16px 0 6px;position:relative}
+.prog .pf{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue),var(--cyan),var(--green));box-shadow:0 0 14px rgba(34,211,238,.8);transition:width .8s;width:0}
+.prog .pd{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#a5f3fc;box-shadow:0 0 16px 4px rgba(34,211,238,.9);transform:translate(-50%,-50%);transition:left .8s;left:0}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+@media(min-width:640px){.tiles{grid-template-columns:repeat(6,1fr)}}
+.tile{border:1px solid var(--border);padding:9px 7px;text-align:center;background:rgba(8,20,38,.7);transition:all .35s}
+.tile .c{font-family:"IBM Plex Mono",monospace;font-size:9.5px;color:var(--dim);word-break:break-all}
+.tile .l{font-size:11.5px;font-weight:700;margin-top:3px}
+.tile .s{font-size:14px;margin-top:3px;color:var(--dim)}
+.tile.active{border-color:var(--cyan);box-shadow:0 0 18px rgba(34,211,238,.55)}.tile.active .s{color:var(--cyan)}
+.tile.done{border-color:rgba(37,211,102,.6)}.tile.done .s{color:var(--green)}
+.tile.stuck{border-color:var(--red);box-shadow:0 0 18px rgba(255,77,94,.6)}.tile.stuck .s{color:var(--red)}
+/* three panel */
+.grid3{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+@media(min-width:900px){.grid3{grid-template-columns:1fr 1fr 1fr}}
+.grid3 .frame{margin-top:0}
+.donutwrap{display:flex;gap:16px;align-items:center;margin-top:12px}
+.legend div{display:flex;gap:8px;align-items:center;font-family:"IBM Plex Mono",monospace;font-size:11px;margin:7px 0;color:var(--dim)}
+.legend i{width:11px;height:11px;display:inline-block}
+.skill{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(23,54,92,.6)}
+.skill .code{font-family:"IBM Plex Mono",monospace;font-size:11px}
+.skill .note{font-size:11.5px;color:var(--dim)}
+.switch{width:52px;height:3px;background:rgba(143,179,217,.3);position:relative;border-radius:99px}
+.switch i{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;transform:translateY(-50%);background:#5b7ea6;left:0}
+.switch.on{background:rgba(47,155,255,.55)}.switch.on i{left:34px;background:var(--blue);box-shadow:0 0 14px rgba(47,155,255,.95)}
+.numctl{display:flex;gap:12px;margin-top:14px}
+.numctl label{flex:1;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;color:var(--dim)}
+.numctl input{width:100%;margin-top:6px;background:rgba(3,10,23,.8);border:1px solid var(--border);color:#fff;padding:9px;font-family:"IBM Plex Mono",monospace;font-size:14px}
+.curve{width:100%;height:130px;margin-top:10px}
+.btn{display:block;width:100%;margin-top:14px;padding:13px;border:1px solid var(--cyan);background:rgba(34,211,238,.08);color:var(--cyan);font-family:Archivo,sans-serif;font-weight:800;letter-spacing:.05em;cursor:pointer}
+.btn:hover{background:rgba(34,211,238,.18)}
+.summarybox{margin-top:12px;background:rgba(3,10,23,.8);border:1px solid var(--border);padding:12px;font-size:14px;line-height:1.65;color:#dbeafe;display:none}
+/* console + feed */
+.grid32{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+@media(min-width:900px){.grid32{grid-template-columns:3fr 2fr}}
+.grid32 .frame{margin-top:0}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.pills button{background:rgba(8,20,38,.8);border:1px solid var(--border);color:var(--dim);padding:7px 13px;border-radius:99px;cursor:pointer;font-family:inherit;font-size:13px}
+.pills button:hover{border-color:var(--cyan);color:#fff}
+.chanrow{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.chancard{border:1px solid var(--border);background:rgba(3,10,23,.65);padding:12px 6px;text-align:center;cursor:pointer;color:var(--dim);font-family:inherit}
+.chancard .o{width:36px;height:36px;margin:0 auto 7px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;border:2px solid}
+.chancard.sel{color:#fff}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.seg button{border:1px solid var(--border);background:rgba(3,10,23,.65);color:var(--dim);padding:10px 4px;cursor:pointer;font-family:inherit;font-size:13.5px}
+.seg button.sel{border-color:var(--cyan);color:#fff;background:rgba(34,211,238,.12);box-shadow:0 0 16px rgba(34,211,238,.35)}
+.inp{width:100%;background:rgba(3,10,23,.75);border:1px solid var(--border);color:#fff;padding:11px 12px;font-family:inherit;font-size:14.5px;margin-top:6px}
+.inp:focus{outline:none;border-color:var(--cyan)}
+.cta{display:block;width:100%;margin-top:16px;padding:15px;border:0;cursor:pointer;font-family:Archivo,sans-serif;font-weight:900;letter-spacing:.06em;font-size:15px;color:#02121f;background:linear-gradient(90deg,#25d366,#14b8a6,#2f9bff);box-shadow:0 0 30px rgba(37,211,102,.55)}
+.cta:disabled{opacity:.55}
+.safety{margin-top:14px;border:1px solid rgba(37,211,102,.45);background:rgba(2,18,12,.7);padding:12px;font-size:13.5px;line-height:1.6;color:#bbf7d0}
+.feedrow{display:flex;gap:11px;padding:12px 2px;border-bottom:1px solid rgba(23,54,92,.65);cursor:pointer;width:100%;background:none;border-top:0;border-left:0;border-right:0;color:inherit;text-align:left;font-family:inherit}
+.feedrow:hover{background:rgba(47,155,255,.06)}
+.fav{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;position:relative;flex:none;font-family:Archivo,sans-serif}
+.fav i{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;border:2px solid var(--bg)}
+.empty{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--dim);padding:20px 4px;line-height:1.7}
+footer{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.34em;color:var(--dim);margin-top:30px;text-transform:uppercase}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><div class="wrap">
-<div class="top"><div class="lab">MURAD LAB · AGENT ARCHITECTURE · INBOX AGENT + REPLY AGENT</div>
-<div class="livechip"><i></i>X-RAY LIVE</div></div>
-<h1>MURAD <b>AGENT</b></h1>
-<div class="sub">CUSTOMER SUPPORT AGENT</div>
-<span class="pill">REPLIES 24/7 · X-RAY LIVE</span>
-<div class="stats">
- <div class="stat"><b id="s-total">0</b><span>MESSAGE ESECHE</span></div>
- <div class="stat"><b id="s-ok">0</b><span>REPLY GECHE</span></div>
- <div class="stat"><b id="s-stuck">0</b><span>ATKE GECHE</span></div>
- <div class="stat"><b id="s-avg">—</b><span>GORE SOMOY</span></div>
+<header class="poster">
+<div class="l1">MURAD <span class="wa-grad">WHATSAPP</span> + MESSENGER</div>
+<div class="l2">AGENT</div>
+<div class="pill" id="pill">X-RAY LIVE · MESSENGER ON · WHATSAPP OFF</div>
+<p class="sub">Message ashle vitore ki hoy — AI kivabe pore, bujhe, voice banay, reply pathay, ar kothay atke jay — sob ekhane live dekho.</p>
+</header>
+<div class="labstrip">
+<div><div class="t">MURAD LAB / AGENT ARCHITECTURE</div><div class="s">INBOX AGENT + REPLY AGENT</div></div>
+<div class="tele" id="tele">TRACES <span class="w">0</span> | CHANNELS 3 | AGENTS 1<br>CHANNEL ON <span class="g">1/3</span> | AJKE <span class="w">0/100</span> | STATUS <span class="g">ONLINE</span></div>
+</div>
+<div class="chips" id="chips"></div>
+<div class="caption">Architecture | Inbox + Reply | X-Ray Live | Escalations to Murad</div>
+<div class="grid21">
+<section class="frame"><div class="scan"></div>
+<div class="fhead"><span>◎ <b>OPEN CHANNELS | AGENT CORE</b></span><span id="orbitStatus">LIVE TRACE READY</span></div>
+<div class="orbit" id="orbit">
+<div class="globe"></div><div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div>
+<svg class="spokes" viewBox="0 0 100 100" preserveAspectRatio="none" id="spokes"></svg>
+<div class="core" id="core"><div class="orb">🤖</div><div><span class="tag">AI AGENT<small id="coreSub">INBOX + REPLY</small></span></div></div>
+<div class="packet" id="opacket" style="left:50%;top:12%"></div>
+</div>
+<div class="draft" id="draft"><b>DRAFT | TONE: BONDHU</b><br>Message ashle AI-er draft reply ekhane live asbe_</div>
+</section>
+<section class="frame">
+<div class="fhead"><span><b>LIVE TICKET FEED</b></span><span><span class="on">●</span> LIVE</span></div>
+<svg class="wave" id="wave" viewBox="0 0 300 54" preserveAspectRatio="none"><polyline id="waveLine" points="0,38 30,30 55,42 80,18 105,34 130,12 155,30 180,22 205,40 230,16 255,32 300,24"/></svg>
+<div class="sect">Tickets by channel</div><div id="chanBars"></div>
+<div class="sect">Reply speed split · avg <span id="avgSpeed" style="color:#fff">—</span></div>
+<div class="speed" id="speedBars"></div><div class="hint" id="speedHint">reply gele speed bar uthbe</div>
+<div class="sect">Telemetry readout</div><div class="readout" id="readout"></div>
+<div class="sect">Inbox queue <span id="queueN" style="color:#fff">0 / 100</span></div>
+<div class="queue" id="queue"></div><div class="hint">ajker reply cap-er kototuku bhoreche</div>
+</section></div>
+
+<section class="frame nodeframe">
+<div class="nf-head"><div>
+<div class="nf-title">n8n <span class="wa-grad">WhatsApp</span> + Messenger<br><span class="amber">AUTOMATION NODE FLOW</span></div>
+<div class="nf-sub">Message dhukle packet-ta ek node theke arek node-e jay — trigger theke AI Agent, tool gulo ghure, seshe reply sender-er kache fire jay. Sob live.</div>
+</div><div class="flowchip" id="flowChip">● FLOW READY</div></div>
+<div class="canvas" id="canvas">
+<svg class="wires" viewBox="0 0 1000 500" preserveAspectRatio="none" id="wires"></svg>
+<div class="gtrail" id="gtrail"></div><div class="gpacket" id="gpacket"></div>
+</div>
+<div class="narr-grid">
+<div class="narr"><div class="fhead"><span><b>EKHON KI HOCCHE</b></span></div><p id="narrText">Flow ready. Page-e message dile ekhane step by step bolbo ekhon ki hocche.</p><div class="intent" id="intentLine"></div></div>
+<div class="chat"><div class="fhead"><span><b id="senderHead">SENDER JA DEKHBE · MESSENGER</b></span><span id="senderGlyph" style="font-size:16px">💬</span></div><div id="senderChat"><div class="empty">Reply ele sender ekhane evabei dekhbe.</div></div></div>
+</div>
+</section>
+
+<section class="frame">
+<div class="fhead"><span><b>MESSAGE FLOW | SESHTA TRACE | LIVE STREAM</b></span><span class="mono" id="msgCount" style="color:var(--blue)">0 MSG</span></div>
+<div class="strip" id="strip"></div>
+</section>
+
+<section class="frame">
+<div class="fhead"><span class="disp" style="font-size:17px;letter-spacing:0;text-transform:none;color:#fff;font-weight:900">LIVE JOURNEY — <span style="color:var(--cyan)">message ta ekhon kothay?</span></span><span id="journeyStatus">READY</span></div>
+<div class="journey-grid">
+<div class="jcard" id="senderCard"></div>
+<div class="jcard"><div class="fhead"><span><b>PIPELINE</b></span><span id="pipeStep">STEP 0/6</span></div>
+<div class="prog"><div class="pf" id="progFill"></div><div class="pd" id="progDot"></div></div>
+<div class="tiles" id="tiles"></div><div class="hint" id="pipeHint">Message ashle packet-ta ekhane egiye jabe.</div></div>
+<div class="jcard" id="replyCard"></div>
+</div>
+</section>
+<div class="grid3">
+<section class="frame"><div class="fhead"><span><b>TICKETS BY TYPE</b></span></div>
+<div class="donutwrap"><svg width="128" height="128" viewBox="0 0 128 128" id="donut"></svg>
+<div class="legend" id="donutLegend"></div></div>
+<div class="hint">AI text, voice note ar photo — tintai bujhte pare.</div></section>
+<section class="frame"><div class="fhead"><span><b>AGENT SKILLS | STATUS</b></span><span id="skillCount">3/5 ON</span></div>
+<div id="skills"></div>
+<div class="numctl"><label>COOLDOWN (SEC)<input value="60" readonly><span class="hint">ekjonke abar reply deyar age opekkha</span></label>
+<label>DAILY CAP<input value="100" readonly><span class="hint">dine sorbochcho auto reply</span></label></div></section>
+<section class="frame"><div class="fhead"><span><b>AUTO-RESOLVED | CURVE</b></span><span id="resolvedPct" style="color:var(--amber)">—</span></div>
+<svg class="curve" id="curve" viewBox="0 0 300 130" preserveAspectRatio="none"></svg>
+<button class="btn" id="summaryBtn">✦ Sesh message-gular summary</button>
+<div class="summarybox" id="summaryBox"></div></section>
 </div>
 
-<div class="card">
- <h2>AGENT CONTROL ROOM</h2><p class="hint">Majhkhane agent core, charpashe channel gulo — ke live, ke off, ek nojore.</p>
- <div class="orbit">
-  <div class="ring r2"></div><div class="ring r1"></div>
-  <div class="core"><div class="face">🤖</div><b>AGENT CORE</b><span>BRAIN · GEMINI</span></div>
-  <div class="chan c-m"><div class="ic">💬</div><b>Messenger</b><span class="live">● LIVE</span><br><small>ALvi Go 51 Page</small></div>
-  <div class="chan c-w"><div class="ic">🟢</div><b>WhatsApp</b><span class="off">● OFF</span><br><small>ekhon bondho</small></div>
-  <div class="chan c-c"><div class="ic">📝</div><b>Comment</b><span class="off">● OFF</span><br><small>App Review baki</small></div>
- </div>
- <div class="skills">
-  <span class="skill">✍️ Text reply <span class="live">ON</span></span>
-  <span class="skill">🎙️ Voice note bujha <span class="live">ON</span></span>
-  <span class="skill">🔊 Dreamy voice reply <span class="live">ON</span></span>
-  <span class="skill">🖼️ Photo bujha <span class="live">ON</span></span>
-  <span class="skill">🎬 Video bujha <span class="live">ON</span></span>
-  <span class="skill">📝 Comment reply <span class="off">OFF</span></span>
-  <span class="skill">🟢 WhatsApp reply <span class="off">OFF</span></span>
- </div>
+<div class="grid32">
+<section class="frame">
+<div class="disp" style="font-size:22px;font-weight:900">TEST MESSAGE <span class="wa-grad">PATHAO</span></div>
+<div class="hint" style="font-size:13.5px">Orbit + node flow + journey ekshathe cholbe. Eta sudhu test preview — real Page-e kichu jabe na. Real dekhte Page-e message dao.</div>
+<div class="pills" id="examples"></div>
+<div class="sect">Channel</div><div class="chanrow" id="chanCards"></div>
+<div class="sect">Message type</div><div class="seg" id="typeSeg"></div>
+<div class="sect">Tomar naam</div><input class="inp" id="testName" value="Murad (test)">
+<div class="sect">Message</div><textarea class="inp" id="testMsg" rows="3">Assalamu alaikum, dam koto?</textarea>
+<button class="cta" id="testBtn">▶ MESSAGE PATHAO — LIVE DEKHO</button>
+<div class="safety">🛡 Safety: AI kokhono dam, stock ba delivery date baniye bolbe na. Cooldown 60s + daily cap 100 diye spam atkano hoy.</div>
+</section>
+<section class="frame"><div class="fhead"><span><b>LIVE FEED</b></span><span id="feedCount">0 TRACE</span></div>
+<div id="feed"><div class="empty">Ekhono trace nai — Messenger-e message dile ekhane live asbe.</div></div></section>
 </div>
-
-<div class="card flowcard">
- <h2>🟢 LIVE JOURNEY — MESSAGE-ER RASTA</h2>
- <p class="hint">Protita message ei 5 ta dhap par hoye reply hoy. Sobuj jollei bujhba oi dhap par hoiche.</p>
- <div class="flow" id="flow"></div>
- <div class="journey" id="journey">Ekhono kono message ashe nai — Messenger-e message dile ekhane live journey dekhba.</div>
-</div>
-
-<div class="grid">
- <div class="card">
-  <h2>LIVE FEED <span class="live">● LIVE</span></h2>
-  <p class="hint">Ke message dilo, agent ki bujhlo, ki reply gelo — sob ekhane.</p>
-  <div id="feed"><div class="empty">Load hocche…</div></div>
- </div>
- <div>
-  <div class="card">
-   <h2>📱 SENDER-ER PHONE</h2><p class="hint">Sesh message-ta sender-er phone-e jemon dekhacche.</p>
-   <div class="phone"><div class="notch"></div><div id="phone"><div class="empty">Ekhono message nai</div></div></div>
-  </div>
-  <div class="card">
-   <h2>📊 CHANNEL ACTIVITY</h2><div id="bars" style="margin-top:10px"></div>
-   <h2 style="margin-top:18px">🇧🇩 AJKER SUMMARY</h2>
-   <div class="summary" id="summary">Load hocche…</div>
-   <div style="margin-top:16px"><button onclick="load()">↻ Refresh</button>
-   <span class="small" id="upd"></span></div>
-  </div>
- </div>
-</div>
-<div class="foot">MURAD AGENT · X-RAY LIVE · PROTI 15 SECOND-E NIJEI UPDATE HOY</div>
+<footer>Murad · AI Automation X-Ray · Inbox Agent + Reply Agent</footer>
 </div>
 <script>
-var FLOW=[["📥","inbox.read","message porlo"],["🛡️","safety.check","nirapod kina"],["🧠","intent.detect","ki chaiche bujhlo"],["💡","brain.reply","reply banailo"],["📤","reply.send","reply pathailo"]];
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function stBn(s){return s==="done"?"✓ HOICHE":s==="stuck"?"✕ ATKECHE":s==="running"?"… CHOLCHE":"○ OPEKKHA";}
-function renderFlow(latest){
- var steps=latest?latest.steps:FLOW.map(function(f){return {name:f[1],status:"waiting"};});
- document.getElementById('flow').innerHTML=FLOW.map(function(f,i){
-  var st=(steps[i]&&steps[i].status)||"waiting";
-  return (i?'<div class="arrow">➜</div>':'')+'<div class="fnode '+esc(st)+'"><div class="ic">'+f[0]+'</div><b>'+f[1]+'</b><small>'+f[2]+'</small><span class="st">'+stBn(st)+'</span></div>';
- }).join('');
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var CH={messenger:{label:"Messenger",color:"#2f9bff",glyph:"💬",on:true},whatsapp:{label:"WhatsApp",color:"#25d366",glyph:"🟢",on:false},comment:{label:"Comment",color:"#f5b301",glyph:"f",on:false}};
+var STEPS=[["inbox.read","Message porlo"],["safety.check","Safety check"],["intent.detect","Bujhlo ki chaiche"],["brain.reply","Reply banalo"],["voice.make","Voice toiri"],["reply.send","Reply gelo"]];
+var NARR=["1. Message dhuklo — trigger node jole uthlo, packet AI Agent-er dike jacche.","2. Safety check cholche — cooldown ar daily cap miliye dekha hocche.","3. AI message-ta porche, bujhche sender asole ki chaiche.","4. Brain reply banacche — dam/stock baniye bolbe na, tone bondhur moto.","5. Dorkar hole Dreamy voice toiri hocche.","6. Reply sender-er kache fire jacche."];
+var traces=[],lastId=null,running=false,selChannel="messenger",selType="text",curTrace=null;
+/* chips */
+$("chips").innerHTML=STEPS.map(function(s,i){return '<span class="chip" id="chip'+i+'">'+s[0]+'</span>'}).join("")+'<span class="chip" id="chip6">escalate</span>';
+/* stars */
+(function(){var o=$("orbit"),seed=42;function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
+for(var i=0;i<90;i++){var d=document.createElement("i");d.className="star";d.style.left=(rnd()*100)+"%";d.style.top=(rnd()*100)+"%";d.style.opacity=.3+rnd()*.7;o.appendChild(d)}})();
+/* orbit orbs */
+var ORBS=[{id:"messenger",x:50,y:12,label:"Messenger",color:"#2f9bff",glyph:"💬",on:true},
+{id:"whatsapp",x:88,y:42,label:"WhatsApp",color:"#25d366",glyph:"🟢",on:false},
+{id:"comment",x:72,y:82,label:"Comment",color:"#f5b301",glyph:"f",on:false},
+{id:"photo",x:22,y:80,label:"Photo Bujha",color:"#c084fc",glyph:"📷",on:true},
+{id:"voice",x:11,y:40,label:"Voice Reply",color:"#22d3ee",glyph:"🎙",on:true}];
+$("spokes").innerHTML=ORBS.map(function(o){return '<line id="spoke-'+o.id+'" x1="50" y1="47" x2="'+o.x+'" y2="'+o.y+'"/>'}).join("");
+ORBS.forEach(function(o,i){var b=document.createElement("button");b.className="orbnode"+(o.on?"":" dim");b.id="orb-"+o.id;
+b.style.left=o.x+"%";b.style.top=o.y+"%";
+b.innerHTML='<span class="o" style="background:radial-gradient(circle at 35% 30%,'+o.color+'cc,'+o.color+' 55%,#04122e);border-color:'+o.color+';box-shadow:0 0 26px '+o.color+'88;animation-delay:'+(i*.55)+'s">'+o.glyph+'</span><br><span class="lb">'+o.label+' <i class="'+(o.on?"on":"off")+'">● '+(o.on?"ON":"OFF")+'</i></span>';
+b.onclick=function(){if(CH[o.id]){selChannel=o.id;renderConsole()}else{selType=o.id==="photo"?"photo":"voice";renderConsole()}};
+$("orbit").appendChild(b)});
+/* node flow */
+var NODES=[{id:"trigger",x:14,y:27,w:18,label:"Messenger Trigger",sub:"● ON · MESSAGE NEY",color:"#2f9bff",glyph:"💬"},
+{id:"ai",x:47,y:27,w:30,label:"AI Agent",sub:"INBOX + REPLY BRAIN",color:"#25d366",glyph:"🤖 AI Agent"},
+{id:"send",x:86,y:14,w:18,label:"Messenger Send",sub:"REPLY FIRE JAY",color:"#2f9bff",glyph:"💬➤"},
+{id:"murad",x:86,y:42,w:18,label:"Murad-ke Janay",sub:"ATKALE / SUMMARY",color:"#f5b301",glyph:"✦"},
+{id:"safety",x:11,y:76,w:18,label:"Safety Check",sub:"COOLDOWN 60s · CAP 100",color:"#25d366",glyph:"🛡"},
+{id:"read",x:30.5,y:76,w:18,label:"Message Porlo",sub:"INTENT.DETECT",color:"#22d3ee",glyph:"👁"},
+{id:"brain",x:50,y:76,w:18,label:"Brain Reply",sub:"REPLY BANAY",color:"#2f9bff",glyph:"🧠"},
+{id:"voice",x:69.5,y:76,w:18,label:"Voice Toiri",sub:"DREAMY VOICE ON",color:"#a78bfa",glyph:"🔊"},
+{id:"photo",x:89,y:76,w:18,label:"Photo Bujha",sub:"PHOTO DEKHE ON",color:"#f5b301",glyph:"📷"}];
+function nodeById(id){return NODES.filter(function(n){return n.id===id})[0]}
+(function(){var w=$("wires"),h="";
+h+='<path d="M230,135 L320,135"/><path d="M620,120 C730,90 760,80 790,72"/><path d="M620,150 C720,185 750,200 790,208"/>';
+["safety","read","brain","voice","photo"].forEach(function(id){var n=nodeById(id);var x=n.x*10,y=n.y*5;
+h+='<path class="tool" id="wire-'+id+'" style="color:'+n.color+';stroke:'+n.color+'" d="M470,185 C470,300 '+x+',300 '+x+','+(y-34)+'"/>'});
+[[230,135],[320,135],[620,120],[790,72],[790,208]].forEach(function(p){h+='<circle class="port" cx="'+p[0]+'" cy="'+p[1]+'" r="5"/>'});
+w.innerHTML=h;
+NODES.forEach(function(n){var b=document.createElement("button");b.className="node";b.id="node-"+n.id;
+b.style.left=n.x+"%";b.style.top=n.y+"%";b.style.width=n.w+"%";
+b.innerHTML='<span class="box" style="border-color:'+n.color+'88;background:linear-gradient(160deg,'+n.color+'38,rgba(3,14,18,.92));box-shadow:0 0 22px '+n.color+'55">'+n.glyph+'</span><div class="nl">'+n.label+'</div><div class="ns">'+n.sub+'</div>';
+if(n.id==="voice"||n.id==="photo")b.onclick=function(){selType=n.id==="photo"?"photo":"voice";renderConsole()};
+$("canvas").appendChild(b)})})();
+/* packets */
+function movePacket(el,pts,t){var total=0,segs=[],i;for(i=0;i<pts.length-1;i++){var dx=pts[i+1][0]-pts[i][0],dy=pts[i+1][1]-pts[i][1],l=Math.hypot(dx,dy);segs.push(l);total+=l}
+var d=t*total;for(i=0;i<segs.length;i++){if(d<=segs[i]||i===segs.length-1){var f=segs[i]?Math.min(1,d/segs[i]):0;
+el.style.left=(pts[i][0]+(pts[i+1][0]-pts[i][0])*f)+"%";el.style.top=(pts[i][1]+(pts[i+1][1]-pts[i][1])*f)+"%";return}d-=segs[i]}}
+var orbitPath=[[50,12],[50,47]],nodePath=[[14,27],[47,27],[86,14]],pktStart=Date.now();
+setInterval(function(){var e=(Date.now()-pktStart)/1000;
+movePacket($("opacket"),orbitPath,(e%2.2)/2.2);
+var dur=running?1.5:6;movePacket($("gpacket"),nodePath,(e%dur)/dur);
+movePacket($("gtrail"),nodePath,Math.max(0,((e-.18)%dur)/dur))},40);
+</script>
+<script>
+function chOf(t){return CH[t&&t.channel]||CH.messenger}
+function stepStates(t){var s=["pending","pending","pending","pending","pending","pending"];if(!t)return s;
+var map=[0,1,2,3,5];(t.steps||[]).forEach(function(st,i){if(map[i]!=null)s[map[i]]=st.status==="done"?"done":"stuck"});
+s[4]=(t.type==="voice"||t.replyPreview)?"done":"pending";if(t.stuck&&!t.replyPreview)s[5]="stuck";return s}
+function fmtTime(iso){try{return new Date(iso).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Dhaka"})}catch(e){return ""}}
+function renderStats(){var n=traces.length,sent=traces.filter(function(t){return t.replyPreview}).length,
+stuck=traces.filter(function(t){return t.stuck&&!t.replyPreview}).length,
+voice=traces.filter(function(t){return t.type==="voice"}).length;
+$("tele").innerHTML='TRACES <span class="w">'+n+'</span> | CHANNELS 3 | AGENTS 1<br>CHANNEL ON <span class="g">1/3</span> | AJKE <span class="w">'+sent+'/100</span> | STATUS <span class="g">ONLINE</span>';
+$("msgCount").textContent=n+" MSG";$("feedCount").textContent=n+" TRACE";$("queueN").textContent=sent+" / 100";
+$("chanBars").innerHTML=Object.keys(CH).map(function(k){var c=traces.filter(function(t){return t.channel===k}).length;
+var pct=n?Math.round(c/n*100):0;return '<div class="bar-row"><span>'+CH[k].label.toUpperCase()+'</span><span class="track"><span class="fill" style="display:block;width:'+pct+'%;background:linear-gradient(90deg,'+CH[k].color+','+CH[k].color+'aa);box-shadow:0 0 10px '+CH[k].color+'"></span></span><span>'+c+'</span></div>'}).join("");
+var durs=traces.filter(function(t){return t.durationMs}).map(function(t){return t.durationMs});
+$("avgSpeed").textContent=durs.length?(durs.reduce(function(a,b){return a+b},0)/durs.length/1000).toFixed(1)+"s":"—";
+$("speedBars").innerHTML=durs.slice(-14).map(function(d){return '<i style="height:'+Math.max(8,Math.min(44,d/120))+'px"></i>'}).join("");
+$("speedHint").style.display=durs.length?"none":"block";
+$("readout").innerHTML='<div><span>TICKETS IN</span><b>'+n+'</b></div><div><span>AUTO REPLIES</span><b class="g">'+sent+'</b></div><div><span>VOICE REPLIES</span><b class="c">'+voice+'</b></div><div><span>ATKE GELO</span><b class="a">'+stuck+'</b></div><div><span>SAFETY BLOCK</span><b class="r">'+stuck+'</b></div><div><span>STATUS</span><b class="g">ONLINE</b></div>';
+var lit=Math.round(sent/100*40);$("queue").innerHTML=Array.from({length:40},function(_,i){return '<i class="'+(i<lit?"lit":"")+'"></i>'}).join("");
+$("strip").innerHTML=n?traces.slice(-44).map(function(t){var c=t.replyPreview?chOf(t).color:(t.stuck?"#f5b301":"#ff4d5e");
+return '<i style="height:'+(14+((t.durationMs||1500)%30))+'px;background:linear-gradient(180deg,'+c+','+c+'55);box-shadow:0 0 8px '+c+'88"></i>'}).join(""):'<span class="empty">message ele ekhane bar uthbe</span>';
+/* donut */
+var types=[["TEXT","#2f9bff",traces.filter(function(t){return t.type==="text"}).length],["VOICE","#25d366",voice],
+["PHOTO","#f5b301",traces.filter(function(t){return t.type==="photo"||t.type==="image"}).length]];
+var off=25,circ=2*Math.PI*48,svg='<circle cx="64" cy="64" r="48" fill="none" stroke="rgba(143,179,217,.15)" stroke-width="17"/>';
+types.forEach(function(tp){if(n&&tp[2]){var len=tp[2]/n*circ;svg+='<circle cx="64" cy="64" r="48" fill="none" stroke="'+tp[1]+'" stroke-width="17" stroke-dasharray="'+len+' '+(circ-len)+'" stroke-dashoffset="'+(-off/100*circ)+'" transform="rotate(-90 64 64)" style="filter:drop-shadow(0 0 7px '+tp[1]+')"/>';off+=tp[2]/n*100}});
+svg+='<text x="64" y="62" text-anchor="middle" fill="#fff" font-family="Archivo" font-weight="900" font-size="27">'+n+'</text><text x="64" y="80" text-anchor="middle" fill="#8fb3d9" font-family="IBM Plex Mono" font-size="9" letter-spacing="2">TICKETS</text>';
+$("donut").innerHTML=svg;
+$("donutLegend").innerHTML=types.map(function(tp){return '<div><i style="background:'+tp[1]+';box-shadow:0 0 8px '+tp[1]+'"></i>'+tp[0]+' <b style="color:#fff">'+tp[2]+'</b> '+(n?Math.round(tp[2]/n*100):0)+'%</div>'}).join("");
+/* curve */
+var pts=traces.slice(-14),cum=0,line="",bars="";
+pts.forEach(function(t,i){var x=14+i*(272/Math.max(1,pts.length-1||1));if(t.replyPreview)cum++;
+var y=112-(pts.length?cum/pts.length*82:0);line+=(i?"L":"M")+x+","+y+" ";
+bars+='<rect x="'+(x-6)+'" y="'+(112-Math.min(70,(t.durationMs||1200)/70))+'" width="12" height="'+Math.min(70,(t.durationMs||1200)/70)+'" fill="rgba(47,155,255,.55)"/>'});
+$("curve").innerHTML=bars+'<line x1="0" y1="42" x2="300" y2="42" stroke="#f5b301" stroke-dasharray="5 5"/><text x="296" y="36" text-anchor="end" fill="#f5b301" font-family="IBM Plex Mono" font-size="9">TARGET</text>'+(line?'<path d="'+line+'" fill="none" stroke="#fff" stroke-width="2.4" style="filter:drop-shadow(0 0 6px #22d3ee)"/>':"");
+$("resolvedPct").textContent=n?Math.round(sent/n*100)+"%":"—";
+renderFeed()}
+function renderFeed(){if(!traces.length){$("feed").innerHTML='<div class="empty">Ekhono trace nai — Messenger-e message dile ekhane live asbe.</div>';return}
+$("feed").innerHTML=traces.slice().reverse().map(function(t){var c=chOf(t),ok=!!t.replyPreview;
+var ini=esc((t.sender||"S").replace("ID …","").slice(0,2).toUpperCase());
+return '<button class="feedrow" data-id="'+esc(t.id)+'"><span class="fav" style="background:radial-gradient(circle at 35% 30%,'+c.color+'cc,'+c.color+');box-shadow:0 0 16px '+c.color+'77">'+ini+'<i style="background:'+(ok?"#25d366":"#f5b301")+'"></i></span><span style="flex:1;min-width:0"><b>'+esc(t.sender||"Sender")+'</b> <span class="mono" style="font-size:10px;color:var(--dim)">'+esc(t.channel)+" · "+esc(t.type)+" · "+fmtTime(t.time)+'</span><br><span style="color:#cfe7ff">“'+esc(t.textPreview||"")+'”</span><br><span style="color:'+(ok?"#86efac":"#fca5a5")+'">↳ '+esc(ok?t.replyPreview:(t.stuck||"reply jay ni"))+'</span></span></button>'}).join("");
+Array.prototype.forEach.call(document.querySelectorAll(".feedrow"),function(el){el.onclick=function(){
+var t=traces.filter(function(x){return String(x.id)===el.getAttribute("data-id")})[0];if(t)replay(t)}})}
+/* skills */
+(function(){var sk=[["messenger_reply","Messenger-e auto reply",true],["whatsapp_reply","WhatsApp ekhon bondho",false],
+["comment_reply","Comment reply · App Review baki",false],["voice_reply","Dreamy voice reply",true],["photo_bujha","Photo/video bujhe reply",true]];
+$("skills").innerHTML=sk.map(function(s){return '<div class="skill"><span><span class="code">'+s[0]+'</span><br><span class="note">'+s[1]+'</span></span><span class="switch '+(s[2]?"on":"")+'"><i></i></span><b class="mono" style="font-size:11px;color:'+(s[2]?"#25d366":"#8fb3d9")+'">'+(s[2]?"ON":"OFF")+'</b></div>'}).join("")})();
+/* console */
+var EXAMPLES=[["Dam jante chaiche","messenger","text","Assalamu alaikum, etar dam koto?"],["Voice note","messenger","voice","🎙 Voice note: boss, kalke delivery hobe?"],
+["Done comment","comment","text","Done"],["WhatsApp message","whatsapp","text","Hello, order korte chai"]];
+function renderConsole(){
+$("examples").innerHTML=EXAMPLES.map(function(e,i){return '<button data-i="'+i+'">'+e[0]+'</button>'}).join("");
+Array.prototype.forEach.call($("examples").children,function(b){b.onclick=function(){var e=EXAMPLES[+b.getAttribute("data-i")];
+selChannel=e[1];selType=e[2];$("testMsg").value=e[3];renderConsole()}});
+$("chanCards").innerHTML=Object.keys(CH).map(function(k){var c=CH[k];
+return '<button class="chancard '+(selChannel===k?"sel":"")+'" data-k="'+k+'" style="'+(selChannel===k?"border-color:"+c.color+";background:"+c.color+"1f;box-shadow:0 0 18px "+c.color+"55":"")+'"><span class="o" style="background:radial-gradient(circle at 35% 30%,'+c.color+'cc,'+c.color+');border-color:'+c.color+';box-shadow:0 0 16px '+c.color+'88">'+c.glyph+'</span>'+c.label+'<br><span class="mono" style="font-size:9.5px;color:'+(c.on?"#25d366":"#ff4d5e")+'">● '+(c.on?"ON":"OFF")+'</span></button>'}).join("");
+Array.prototype.forEach.call($("chanCards").children,function(b){b.onclick=function(){selChannel=b.getAttribute("data-k");renderConsole()}});
+$("typeSeg").innerHTML=[["text","✎ Text"],["voice","🎙 Voice note"],["photo","📷 Photo"]].map(function(t){
+return '<button data-t="'+t[0]+'" class="'+(selType===t[0]?"sel":"")+'">'+t[1]+'</button>'}).join("");
+Array.prototype.forEach.call($("typeSeg").children,function(b){b.onclick=function(){selType=b.getAttribute("data-t");renderConsole()}})}
+$("summaryBtn").onclick=function(){var n=traces.length,sent=traces.filter(function(t){return t.replyPreview}).length;
+var box=$("summaryBox");box.style.display="block";
+box.textContent=n?("Ajke mot "+n+"ta message eseche, "+sent+"tay auto reply geche, "+(n-sent)+"ta atke geche. Messenger LIVE ache, WhatsApp ar Comment ekhon OFF. Seshta message: “"+(traces[n-1].textPreview||"")+"” — reply: “"+(traces[n-1].replyPreview||traces[n-1].stuck||"")+"”")
+:"Ekhono kono message ashe ni. Page-e message dile ekhane summary banabo."};
+</script>
+<script>
+function setStepUI(t,upto){var states=stepStates(t),c=chOf(t);
+STEPS.forEach(function(s,i){var chip=$("chip"+i);chip.className="chip"+(i<upto?(states[i]==="stuck"?" stuck":" done"):i===upto?" active":"")});
+$("chip6").className="chip"+(t&&t.stuck&&!t.replyPreview&&upto>=6?" stuck":"");
+var nodeMap=["trigger","safety","read","brain","voice","send"];
+NODES.forEach(function(n){var el=$("node-"+n.id);el.className="node"+((n.id==="voice"||n.id==="photo")&&false?" dim":"")});
+nodeMap.forEach(function(id,i){var el=$("node-"+id);
+if(i<upto)el.classList.add(states[i]==="stuck"?"stuck":"done");else if(i===upto)el.classList.add("active")});
+if(upto>=0&&upto<6)$("node-ai").classList.add("active");
+if(t&&t.stuck&&!t.replyPreview&&upto>=6)$("node-murad").classList.add("active");
+["safety","read","brain","voice","photo"].forEach(function(id){$("wire-"+id).classList.remove("active")});
+var toolMap={1:"safety",2:"read",3:"brain",4:"voice"};
+if(toolMap[upto])$("wire-"+toolMap[upto]).classList.add("active");
+if(t&&t.type==="photo"&&upto===2)$("wire-photo").classList.add("active");
+ORBS.forEach(function(o){$("orb-"+o.id).classList.remove("active");$("spoke-"+o.id).classList.remove("active")});
+var orbId=upto===0||upto===5?(t?t.channel:"messenger"):upto===4?"voice":(t&&t.type==="photo"&&upto===2?"photo":null);
+if(orbId&&$("orb-"+orbId)){$("orb-"+orbId).classList.add("active");$("spoke-"+orbId).classList.add("active");
+var o=ORBS.filter(function(x){return x.id===orbId})[0];
+orbitPath=upto===5?[[50,47],[o.x,o.y]]:[[o.x,o.y],[50,47]];pktStart=Date.now()}
+var np={0:[[14,27],[47,27]],1:[[47,27],[11,76]],2:[[47,27],[30.5,76]],3:[[47,27],[50,76]],4:[[47,27],[69.5,76]],5:[[47,27],[86,14]]};
+if(np[upto]){nodePath=np[upto];pktStart=Date.now()}
+$("tiles").innerHTML=STEPS.map(function(s,i){var st=i<upto?states[i]:i===upto?"active":"pending";
+var sym=st==="done"?"✓":st==="stuck"?"✕":st==="active"?"●":"○";
+return '<div class="tile '+st+'"><div class="c">'+s[0]+'</div><div class="l">'+s[1]+'</div><div class="s">'+sym+'</div></div>'}).join("");
+var pct=upto<0?0:Math.min(100,(upto+ (upto>=6?0:0.5))/6*100);if(upto>=6)pct=100;
+$("progFill").style.width=pct+"%";$("progDot").style.left=pct+"%";
+$("pipeStep").textContent="STEP "+Math.min(6,Math.max(0,upto+(upto<6?1:0)))+"/6";
+$("orbitStatus").textContent=upto<0?"LIVE TRACE READY":upto>=6?(t&&t.replyPreview?"REPLY GELO ✓":"ATKE GELO ✕"):"MESSAGE GHURCHE… · STEP "+(upto+1)+"/6";
+$("flowChip").textContent=upto<0?"● FLOW READY":upto>=6?(t&&t.replyPreview?"● REPLY SENDER PEYE GELO":"● MAJHPOTHE ATKE GELO"):"● CHOLCHE · STEP "+(upto+1)+"/6";
+$("journeyStatus").textContent=upto<0?"READY":upto>=6?(t&&t.replyPreview?"DONE ✓":"STUCK ✕"):"RUNNING…";
+$("coreSub").textContent=upto<0?"INBOX + REPLY":upto>=6?(t&&t.replyPreview?"REPLY GELO ✓":"ATKE GELO"):(upto<=2?"PORCHE + BUJHCHE…":"KAJ CHOLCHE…");
+$("core").className="core"+(t&&t.stuck&&!t.replyPreview&&upto>=6?" stuck":"");
+$("wave").className="wave"+(upto>=0&&upto<6?" run":"");
+if(upto>=0&&upto<6)$("narrText").textContent=NARR[upto];
+$("pipeHint").textContent=upto<0?"Message ashle packet-ta ekhane egiye jabe.":upto>=6?(t&&t.replyPreview?"Sesh — reply sender peye geche ✓":"Atke geche — Murad-ke janano hobe."):"Packet ekhon "+STEPS[upto][0]+" node-e ache…"}
+function renderCards(t,phase){var c=chOf(t),ini=esc((t.sender||"S").replace("ID …","").slice(0,2).toUpperCase());
+$("senderHead").textContent="SENDER JA DEKHBE · "+c.label.toUpperCase();$("senderGlyph").textContent=c.glyph;
+var icon=t.type==="voice"?"🎙 ":t.type==="photo"||t.type==="image"?"📷 ":"";
+$("senderChat").innerHTML='<div class="bub in" style="background:linear-gradient(150deg,'+c.color+','+c.color+'bb)">'+icon+esc(t.textPreview||"")+'</div><div class="cap r">'+esc(t.sender||"sender")+' · '+(phase==="done"?"seen ✓✓":"pathano hoyeche ✓✓")+'</div>'
++(phase==="typing"?'<div class="bub out typing"><i></i><i></i><i></i></div>':"")
++(phase==="done"?(t.replyPreview?'<div class="bub out">'+(t.type==="voice"?"🔊 ":"")+esc(t.replyPreview)+'</div><div class="cap">MD Assistant · reply pelo ✓</div>'
+:'<div class="bub out bad">Reply ekhono jay ni — '+esc(t.stuck||"karon jana jay ni")+'</div>'):"");
+$("senderCard").innerHTML='<div class="rowflex"><span class="avatar" style="background:radial-gradient(circle at 35% 30%,'+c.color+'cc,'+c.color+');box-shadow:0 0 20px '+c.color+'77">'+ini+'</span><span><b>'+esc(t.sender||"Sender")+'</b><br><span class="mono" style="font-size:10px;color:var(--dim)">'+esc(t.channel).toUpperCase()+" · "+esc(t.type).toUpperCase()+" · "+fmtTime(t.time)+'</span></span><span style="margin-left:auto;font-size:20px">'+c.glyph+'</span></div><div class="bub in" style="background:linear-gradient(150deg,'+c.color+','+c.color+'bb)">'+icon+esc(t.textPreview||"")+'</div><div class="cap r">sender-er message</div>';
+$("replyCard").innerHTML='<div class="rowflex"><span class="avatar" style="background:radial-gradient(circle at 35% 30%,#6fc3ff,#1479e6);box-shadow:0 0 20px rgba(47,155,255,.7)">🤖</span><span><b>MD Assistant</b><br><span class="mono" style="font-size:10px;color:var(--dim)">'+(phase==="done"?(t.replyPreview?"REPLY GELO ✓":"ATKE GELO ✕"):"KAJ CHOLCHE…")+(t.durationMs?" · "+(t.durationMs/1000).toFixed(1)+"s":"")+'</span></span><span style="margin-left:auto;font-size:20px">'+(phase==="done"?(t.replyPreview?"✅":"⚠️"):"⏳")+'</span></div>'
++(phase==="typing"?'<div class="bub out typing"><i></i><i></i><i></i></div>':phase==="done"?(t.replyPreview?'<div class="bub out">'+esc(t.replyPreview)+'</div>':'<div class="bub out bad">'+esc(t.stuck||"reply jay ni")+'</div>'):'<div class="empty">Reply toiri hocche…</div>');
+var d=$("draft");
+if(phase==="done"&&t.replyPreview){d.className="draft";d.innerHTML="<b>DRAFT → SENT | "+esc(t.channel).toUpperCase()+"</b><br>"+esc(t.replyPreview)}
+else if(phase==="done"){d.className="draft bad";d.innerHTML="<b>ATKE GELO</b><br>"+esc(t.stuck||"reply jay ni")}
+else{d.className="draft";d.innerHTML="<b>DRAFT | TONE: BONDHU</b><br>AI reply banacche…_"}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+async function replay(t){if(running)return;running=true;curTrace=t;
+renderCards(t,"in");setStepUI(t,-1);
+for(var i=0;i<6;i++){setStepUI(t,i);if(i===3)renderCards(t,"typing");await sleep(950)}
+setStepUI(t,6);renderCards(t,"done");
+$("narrText").textContent=t.replyPreview?"Sesh! Message porlo, bujhlo, reply banalo, sender peye gelo ✓":"Majhpothe atke gelo — "+(t.stuck||"karon jana jay ni")+". Murad-ke janano hobe.";
+$("intentLine").textContent="AI bujhlo: "+(t.type==="voice"?"voice note shune reply":t.type==="photo"||t.type==="image"?"photo dekhe reply":"text pore reply");
+orbitPath=[[50,47],[50,12]];nodePath=[[14,27],[47,27],[86,14]];pktStart=Date.now();running=false}
+$("testBtn").onclick=function(){if(running)return;var btn=$("testBtn");btn.disabled=true;btn.textContent="X-RAY CHOLCHE…";
+var t={id:"test-"+Date.now(),time:new Date().toISOString(),channel:selChannel,type:selType,sender:$("testName").value||"Test",
+textPreview:$("testMsg").value,replyPreview:"Assalamu alaikum! (test preview) Dam/stock Murad confirm kore janabe, ekhon-i bolchi na 😊",
+stuck:"",durationMs:3200,steps:STEPS.slice(0,5).map(function(s){return{name:s[0],status:"done"}})};
+document.querySelector(".nodeframe").scrollIntoView({behavior:"smooth",block:"center"});
+replay(t).then(function(){btn.disabled=false;btn.textContent="▶ MESSAGE PATHAO — LIVE DEKHO"})};
+async function load(first){try{var r=await fetch("/xray/api/traces");var j=await r.json();traces=j.traces||[];
+renderStats();
+if(traces.length){var latest=traces[traces.length-1];
+if(first||String(latest.id)!==String(lastId)){lastId=latest.id;if(!running)replay(latest)}}
+else if(first){setStepUI(null,-1);
+$("senderCard").innerHTML='<div class="empty">Sender ele ekhane dekhabe.</div>';
+$("replyCard").innerHTML='<div class="empty">MD Assistant reply dile ekhane dekhabe.</div>'}
+}catch(e){}}
+renderConsole();setStepUI(null,-1);load(true);setInterval(function(){load(false)},5000);
+</script></body></html>
+`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
-async function load(){
- try{
-  var r=await fetch('/xray/api/traces'); var j=await r.json(); var t=j.traces||[];
-  var ok=t.filter(function(x){return x.replyPreview;}).length;
-  var avg=t.length?Math.round(t.reduce(function(a,x){return a+(x.durationMs||0);},0)/t.length/100)/10:null;
-  document.getElementById('s-total').textContent=t.length;
-  document.getElementById('s-ok').textContent=ok;
-  document.getElementById('s-stuck').textContent=t.length-ok;
-  document.getElementById('s-avg').textContent=avg===null?"—":avg+"s";
-  var latest=t[0]||null; renderFlow(latest);
-  document.getElementById('journey').innerHTML=latest?
-   "🕐 <b>"+esc(new Date(latest.time).toLocaleString())+"</b> · "+esc(latest.channel)+" · "+esc(latest.type)+
-   "<br>👤 "+esc(latest.sender)+" likhlo: “"+esc(latest.textPreview||"")+"”"+
-   (latest.replyPreview?"<br>🤖 Agent reply dilo: “"+esc(latest.replyPreview)+"”":"<br>⚠️ "+esc(latest.stuck||"reply jayni"))+
-   "<br><span class='small'>Somoy laglo "+((latest.durationMs||0)/1000).toFixed(1)+" second</span>"
-   :"Ekhono kono message ashe nai — Messenger-e message dile ekhane live journey dekhba.";
-  document.getElementById('feed').innerHTML=t.length?t.map(function(x){
-   return '<div class="trace"><span class="meta">'+esc(x.channel)+' · '+esc(x.type)+' · '+esc(new Date(x.time).toLocaleString())+' · '+esc(x.sender)+'</span>'+
-   '<div class="msg">💬 '+esc(x.textPreview||"")+'</div>'+
-   x.steps.map(function(s){return '<span class="step '+esc(s.status)+'">'+esc(s.name)+'</span>';}).join('')+
-   (x.replyPreview?'<div class="rep">↩ '+esc(x.replyPreview)+'</div>':'<div class="warn">⚠ '+esc(x.stuck||"reply jayni")+'</div>')+'</div>';
-  }).join(''):'<div class="empty">🌙 Ekhono kono trace nai.<br>ALvi Go 51 Page-e Messenger message dile<br>ekhane sathe sathe live dekhba.</div>';
-  document.getElementById('phone').innerHTML=latest?
-   '<div class="who">'+esc(latest.sender)+' · '+esc(latest.channel)+'</div><div class="bub in">'+esc(latest.textPreview||"")+'</div>'+
-   (latest.replyPreview?'<div class="who" style="text-align:right">MURAD AGENT 🤖</div><div class="bub out">'+esc(latest.replyPreview)+'</div>'
-   :'<div class="who">⚠ '+esc(latest.stuck||"reply jayni")+'</div>')
-   :'<div class="empty">Ekhono message nai</div>';
-  var ch={messenger:0,comment:0,whatsapp:0}; t.forEach(function(x){ch[x.channel]=(ch[x.channel]||0)+1;});
-  var mx=Math.max(1,ch.messenger,ch.comment,ch.whatsapp);
-  document.getElementById('bars').innerHTML=
-   '💬 Messenger · '+ch.messenger+'<div class="bar"><i style="width:'+(ch.messenger/mx*100)+'%"></i></div>'+
-   '📝 Comment · '+ch.comment+'<div class="bar"><i style="width:'+(ch.comment/mx*100)+'%"></i></div>'+
-   '🟢 WhatsApp · '+ch.whatsapp+'<div class="bar g"><i style="width:'+(ch.whatsapp/mx*100)+'%"></i></div>';
-  document.getElementById('summary').innerHTML=t.length?
-   "Boss, mot <b>"+t.length+"</b> ta message eseche, <b>"+ok+"</b> tay reply geche"+
-   (t.length-ok?", <b>"+(t.length-ok)+"</b> ta atke geche":"")+
-   ". Gore somoy lagche <b>"+(avg===null?"—":avg+" second")+"</b>. Messenger <span class='live'>LIVE</span> ache, WhatsApp ar Comment ekhon off."
-   :"Boss, ekhono kono message ashe nai. Messenger <span class='live'>LIVE</span> ache — Page-e message dilei ekhane sob dekhba. WhatsApp ar Comment ekhon off.";
-  document.getElementById('upd').textContent=" · sesh update "+new Date().toLocaleTimeString();
- }catch(e){ document.getElementById('upd').textContent=" · load hoy nai, abar chesta hocche…"; }
-}
-renderFlow(null); load(); setInterval(load,15000);
-</script></body></html>`;
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-}
-
 
 // ---------- router ----------
 
