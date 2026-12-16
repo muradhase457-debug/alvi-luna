@@ -164,7 +164,15 @@ const aiLastReplyAt = new Map();
 let aiDay = "";
 let aiCountToday = 0;
 
-async function geminiReply(env, userText, audioPart) {
+// Voice reply: voice note ele ba manush voice chaile, text reply-r pasapashi
+// Gemini TTS diye banano voice message-o jabe. Ek-i GEMINI_API_KEY, Worker
+// thekei chole, extra server lage na. TTS fail hole text reply thakbei.
+const TTS_MODEL = "gemini-3.8-flash-lite-tts";
+const TTS_VOICE = "Aoede"; // misti meye kontho
+const WANTS_VOICE_RE =
+  /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও তো/i;
+
+async function geminiReply(env, userText, audioPart, wantVoice) {
   const key = env.GEMINI_API_KEY;
   if (!key) {
     console.error("[luna] GEMINI_API_KEY is not configured; skipping AI reply");
@@ -179,7 +187,11 @@ async function geminiReply(env, userText, audioPart) {
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
         "Voice-e ja bola hoyeche ta hubuhu tule dio na, sudhu sundor kore jobab dao."
-      : "Message: " + userText.slice(0, 1000));
+      : "Message: " + userText.slice(0, 1000)) +
+    (wantVoice
+      ? "\nReply-ta voice message-eo bola hobe. Sudhu ei JSON dao, ar kichu na: " +
+        '{"reply":"likha reply","speak":"sei eki kotha Bangla horofe, emoji ba link chara, mukhe bolar moto kore"}'
+      : "");
   let res;
   try {
     res = await fetch(
@@ -199,8 +211,112 @@ async function geminiReply(env, userText, audioPart) {
     return null;
   }
   const j = await res.json().catch(() => null);
-  const text = j?.candidates?.[0]?.content?.parts?.[0]?.text;
-  return text ? text.trim().slice(0, 1500) : null;
+  const raw = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!raw) return null;
+  const text = raw.trim().slice(0, 1500);
+  if (!wantVoice) return { text, speak: null };
+  // Voice chaile JSON ashar kotha; na ele likha reply-tai mukhe bola hobe.
+  try {
+    const m = text.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(m ? m[0] : text);
+    if (parsed && parsed.reply) {
+      return {
+        text: String(parsed.reply).trim().slice(0, 1500),
+        speak: String(parsed.speak || parsed.reply).trim().slice(0, 600),
+      };
+    }
+  } catch {
+    // JSON na hole niche fallback
+  }
+  return { text, speak: text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 600) };
+}
+
+// Reply text -> voice (Gemini TTS). WAV bytes ferot dey, fail hole null.
+async function geminiTts(env, speakText) {
+  const key = env.GEMINI_API_KEY;
+  if (!key || !speakText) return null;
+  let res;
+  try {
+    res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: speakText }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
+          },
+        }),
+      },
+    );
+  } catch (err) {
+    console.error(`[luna] TTS call failed (network): ${String(err)}`);
+    return null;
+  }
+  if (!res.ok) {
+    console.error(`[luna] TTS call failed: HTTP ${res.status}`);
+    return null;
+  }
+  const j = await res.json().catch(() => null);
+  const inline = j?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+  if (!inline || !inline.data) return null;
+  const bin = atob(inline.data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  // Gemini sadharonoto puro WAV dey; raw PCM ele WAV header bosiye dao.
+  const isWav = bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49; // "RI"
+  return isWav ? bytes : pcmToWav(bytes, 24000);
+}
+
+function pcmToWav(pcm, sampleRate) {
+  const out = new Uint8Array(44 + pcm.length);
+  const v = new DataView(out.buffer);
+  const wstr = (off, s) => { for (let i = 0; i < s.length; i++) out[off + i] = s.charCodeAt(i); };
+  wstr(0, "RIFF"); v.setUint32(4, 36 + pcm.length, true); wstr(8, "WAVE");
+  wstr(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true); wstr(36, "data"); v.setUint32(40, pcm.length, true);
+  out.set(pcm, 44);
+  return out;
+}
+
+// Voice message pathao (multipart upload). Fail holeo text reply agei geche.
+async function sendVoice(env, senderId, wavBytes) {
+  const token = env.PAGE_ACCESS_TOKEN;
+  if (!token || !wavBytes) return false;
+  const form = new FormData();
+  form.append("recipient", JSON.stringify({ id: senderId }));
+  form.append("messaging_type", "RESPONSE");
+  form.append("message", JSON.stringify({
+    attachment: { type: "audio", payload: { is_reusable: false } },
+  }));
+  form.append("filedata", new Blob([wavBytes], { type: "audio/wav" }), "reply.wav");
+  try {
+    const res = await fetch(`${GRAPH_BASE}/me/messages?access_token=${encodeURIComponent(token)}`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) {
+      console.error(`[luna] Voice send failed: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[luna] Voice send failed (network): ${String(err)}`);
+    return false;
+  }
+}
+
+// Text reply age, tarpor voice. Voice na hole sudhu text.
+async function sendReplyWithVoice(env, senderId, reply) {
+  await sendText(env, senderId, reply.text);
+  if (reply.speak) {
+    const wav = await geminiTts(env, reply.speak);
+    if (wav) await sendVoice(env, senderId, wav);
+  }
 }
 
 async function handleTextMessage(env, messaging) {
@@ -214,13 +330,9 @@ async function handleTextMessage(env, messaging) {
     recipient: { id: senderId },
     sender_action: "typing_on",
   });
-  const reply = await geminiReply(env, text);
+  const reply = await geminiReply(env, text, null, WANTS_VOICE_RE.test(text));
   if (!reply) return;
-  await graphPost(env, `/me/messages`, {
-    recipient: { id: senderId },
-    messaging_type: "RESPONSE",
-    message: { text: reply },
-  });
+  await sendReplyWithVoice(env, senderId, reply);
 }
 
 
@@ -294,8 +406,12 @@ async function handleVoiceMessage(env, messaging, audioUrl) {
   let mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!mime.startsWith("audio/")) mime = "audio/mp4"; // Messenger voice note sadharonoto mp4/m4a
   const audioPart = { inline_data: { mime_type: mime, data: bytesToBase64(buf) } };
-  const reply = await geminiReply(env, "", audioPart);
-  await sendText(env, senderId, reply || VOICE_FAIL);
+  const reply = await geminiReply(env, "", audioPart, true);
+  if (!reply) {
+    await sendText(env, senderId, VOICE_FAIL);
+    return;
+  }
+  await sendReplyWithVoice(env, senderId, reply);
 }
 
 // ---------- webhook ----------
