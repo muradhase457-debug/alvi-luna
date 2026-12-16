@@ -217,6 +217,20 @@ function p1Analyze(text){
   return { intent, sentiment, handoff: sentiment === "angry",
            lead: intent === "order" || intent === "price" };
 }
+let kbSheetCache={at:0,rows:[]};
+async function p1SheetFacts(env,text){
+  const url=env.KB_SHEET_CSV_URL; if(!url) return [];
+  try{
+    if(Date.now()-kbSheetCache.at>300000){
+      const r=await fetch(url); if(r.ok){
+        const csv=await r.text();
+        kbSheetCache={at:Date.now(),rows:csv.split(/\r?\n/).slice(1).map(l=>l.split(',').map(c=>c.replace(/^"|"$/g,'').trim())).filter(c=>c.length>=3&&c[0]&&c[1]&&/public/i.test(c[2]))};
+      }
+    }
+  }catch{}
+  const t=String(text||'').toLowerCase();
+  return kbSheetCache.rows.filter(c=>c[0].toLowerCase().split(/[\s/]+/).some(w=>w.length>2&&t.includes(w))).map(c=>c[0]+': '+c[1]).slice(0,3);
+}
 function p1Knowledge(text){
   const t = String(text||"").toLowerCase();
   return KNOWLEDGE_BASE.filter(k => k.keys.some(w => t.includes(w))).map(k => k.fact).slice(0,3);
@@ -258,7 +272,7 @@ async function p1SaveHandoff(env, senderId, text, analysis){
 }
 async function p1Context(env, senderId, text, analysis){
   const mem = await p1MemoryLoad(env, senderId);
-  const facts = p1Knowledge(text);
+  const facts = [...await p1SheetFacts(env,text), ...p1Knowledge(text)];
   let ctx = "";
   if (mem && mem.count > 0) ctx += "\nEi customer ageo " + mem.count + "bar message koreche, sesh topic chilo " + (mem.lastIntent||"general") + ". Porichito manush-er moto apon kore kotha bolo, kintu ager kotha baniye bolbe na.";
   if (facts.length) ctx += "\nSothik tothyo (er baire baniye bolbe na): " + facts.join(" ");
