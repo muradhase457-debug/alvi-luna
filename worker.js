@@ -159,7 +159,7 @@ async function handlePostback(env, request, messaging) {
 // (per-isolate): 60s cooldown per sender, 100 AI replies/day. For a hard
 // global cap, move these counters to Cloudflare KV later.
 const AI_MODEL = "gemini-flash-lite-latest";
-const AI_COOLDOWN_MS = 8_000; // NO-DROP: chhoto cooldown, block hole holding reply jabe, chup na
+const AI_COOLDOWN_MS = 3_000; // NO-DROP: chhoto cooldown, block hole holding reply jabe, chup na
 const AI_DAILY_CAP = 100;
 const aiLastReplyAt = new Map();
 let aiDay = "";
@@ -232,11 +232,15 @@ async function p1Remember(env, senderId, text, analysis){
   m.count++; m.lastSeen = new Date().toISOString(); m.lastIntent = analysis.intent;
   m.lastText = String(text||"").slice(0,120);
   if (!m.topics.includes(analysis.intent)) m.topics.push(analysis.intent);
-  m.topics = m.topics.slice(-6); all[k] = m;
+  m.topics = m.topics.slice(-6); m.history=(m.history||[]).concat([{u:String(text||'').slice(0,200),a:''}]).slice(-10); all[k] = m;
   const keys = Object.keys(all);
   if (keys.length > 200) delete all[keys[0]];
   await p1KvPut(env, "p1:memory", all);
   return m;
+}
+async function p1SaveReply(env, senderId, replyText){
+  const all = await p1KvGet(env, "p1:memory", {}); const k=p1Mask(senderId);
+  if(all[k] && all[k].history && all[k].history.length){ all[k].history[all[k].history.length-1].a=String(replyText||'').slice(0,200); await p1KvPut(env,"p1:memory",all); }
 }
 async function p1SaveLead(env, senderId, text, analysis){
   if (!analysis.lead) return;
@@ -258,6 +262,7 @@ async function p1Context(env, senderId, text, analysis){
   let ctx = "";
   if (mem && mem.count > 0) ctx += "\nEi customer ageo " + mem.count + "bar message koreche, sesh topic chilo " + (mem.lastIntent||"general") + ". Porichito manush-er moto apon kore kotha bolo, kintu ager kotha baniye bolbe na.";
   if (facts.length) ctx += "\nSothik tothyo (er baire baniye bolbe na): " + facts.join(" ");
+  if (mem && mem.history && mem.history.length) ctx += "\nAger kotha (prosongo mone rekhe uttor dao, majhkhane notun greeting ba 'bolun ki sahajjo korte pari' bolbe na):\n" + mem.history.map(h=>"Customer: "+h.u+(h.a?"\nAI: "+h.a:"")).join("\n");
   ctx += "\nCustomer-er intent: " + analysis.intent + ", mood: " + analysis.sentiment + ".";
   return ctx;
 }
@@ -286,6 +291,7 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte. " +
     "VOICE NIYOM: voice chaile voice reply obosshoi pathano hobe — kokhono bolbe na voice dite pari na / sujog nei / likhe dilam. " +
     "TONE: customer rag/rude holeo tumi shanto misti thakbe, kokhono rag korbe na; tui/tumi tone milabe kintu bhodro vabe. " +
+    "Majhkhane notun greeting ba bolun ki sahajjo korte pari bolbe na; thik ache/accha/ok bole sesh korle ushno closing dao. " +
     "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe." + (extraContext || "") + "\n" +
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
@@ -345,13 +351,13 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     if (parsed && parsed.reply) {
       return {
         text: String(parsed.reply).trim().slice(0, 1500),
-        speak: String(parsed.speak || parsed.reply).trim().slice(0, 600),
+        speak: String(parsed.speak || parsed.reply).trim().slice(0, 350),
       };
     }
   } catch {
     // JSON na hole niche fallback
   }
-  return { text, speak: text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 600) };
+  return { text, speak: text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 350) };
 }
 
 // Reply text -> voice (Gemini TTS). WAV bytes ferot dey, fail hole null.
@@ -447,7 +453,7 @@ async function sendReplyWithVoice(env, senderId, reply) {
 }
 async function sendMaybeVoice(env, senderId, text, wantVoice) {
   if (!wantVoice) { await sendText(env, senderId, text); return; }
-  const speak = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 600);
+  const speak = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").slice(0, 350);
   await sendReplyWithVoice(env, senderId, { text, speak });
 }
 
@@ -457,6 +463,10 @@ async function handleTextMessage(env, messaging) {
   if (!senderId || !text.trim()) return;
   if (messaging.message && messaging.message.is_echo) return; // own message
   if (DONE_RE.test(text)) return; // Done keyword: PDF flow handles it, not AI
+  if (/^(accha\s*)?(thik ache|thik ase|ok|okay|oke|sob thik ache|আচ্ছা ঠিক আছে|ঠিক আছে|সব ঠিক আছে|ওকে|আচ্ছা)[\s.!।🙂😊]*$/i.test(text.trim())) {
+    await sendMaybeVoice(env, senderId, "আচ্ছা ঠিক আছে, ভালো থাকবেন। দরকার হলে আবার message দিয়েন, আমি আছি। 🙂", WANTS_VOICE_RE.test(text));
+    return;
+  }
   if (IDENTITY_RE.test(text)) {
     await p1SaveHandoff(env, senderId, text, { sentiment: "neutral", intent: "identity" });
     await sendMaybeVoice(env, senderId, IDENTITY_REPLY, WANTS_VOICE_RE.test(text));
@@ -480,6 +490,7 @@ async function handleTextMessage(env, messaging) {
   const reply = await geminiReply(env, text, null, WANTS_VOICE_RE.test(text), null, null, ctx);
   if (!reply) { await sendMaybeVoice(env, senderId, HOLDING_REPLY, WANTS_VOICE_RE.test(text)); return; }
   await sendReplyWithVoice(env, senderId, reply);
+  await p1SaveReply(env, senderId, reply.text);
 }
 
 
