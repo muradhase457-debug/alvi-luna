@@ -167,8 +167,18 @@ let aiCountToday = 0;
 // Voice reply: voice note ele ba manush voice chaile, text reply-r pasapashi
 // Gemini TTS diye banano voice message-o jabe. Ek-i GEMINI_API_KEY, Worker
 // thekei chole, extra server lage na. TTS fail hole text reply thakbei.
-const TTS_MODEL = "gemini-3.8-flash-lite-tts";
-const TTS_VOICE = "Aoede"; // misti meye kontho
+// Prothom model-er free quota sesh (429) hole ditiyo model-e jabe, jate
+// voice uttor bondho na hoy. Dui model-ei ek-i Sulafat gola + Dreamy style.
+const TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
+const TTS_VOICE = "Sulafat"; // Murad-er pochondo: Dreamy style
+const TTS_STYLE =
+  "Speak the Bengali transcript below as a sweet adult woman in a dreamy, soft, " +
+  "almost whispering voice, slow and gentle like a lullaby, full of tender emotion " +
+  "and quiet affection. Let the words float softly with delicate pauses, a faint " +
+  "smile in the voice, calm and enchanting. Clearly a grown woman, cute and " +
+  "mayabi in feeling but mature. Sound like a real person speaking lovingly from " +
+  "the heart, never robotic. Do not read these instructions aloud; speak only " +
+  "the transcript.\n\nTranscript:\n";
 const WANTS_VOICE_RE =
   /voice|ভয়েস|audio|অডিও|কণ্ঠ|শুনিয়ে|শুনতে চাই|বলে শোনাও|শোনাও তো/i;
 
@@ -232,42 +242,46 @@ async function geminiReply(env, userText, audioPart, wantVoice) {
 }
 
 // Reply text -> voice (Gemini TTS). WAV bytes ferot dey, fail hole null.
+// Prothom model fail/quota-sesh hole ditiyo model try kore.
 async function geminiTts(env, speakText) {
   const key = env.GEMINI_API_KEY;
   if (!key || !speakText) return null;
-  let res;
-  try {
-    res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: speakText }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
-          },
-        }),
-      },
-    );
-  } catch (err) {
-    console.error(`[luna] TTS call failed (network): ${String(err)}`);
-    return null;
+  for (const model of TTS_MODELS) {
+    let res;
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: TTS_STYLE + speakText }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
+            },
+          }),
+        },
+      );
+    } catch (err) {
+      console.error(`[luna] TTS call failed (${model}, network): ${String(err)}`);
+      continue;
+    }
+    if (!res.ok) {
+      console.error(`[luna] TTS call failed (${model}): HTTP ${res.status}`);
+      continue;
+    }
+    const j = await res.json().catch(() => null);
+    const inline = j?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    if (!inline || !inline.data) continue;
+    const bin = atob(inline.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    // Gemini sadharonoto puro WAV dey; raw PCM ele WAV header bosiye dao.
+    const isWav = bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49; // "RI"
+    return isWav ? bytes : pcmToWav(bytes, 24000);
   }
-  if (!res.ok) {
-    console.error(`[luna] TTS call failed: HTTP ${res.status}`);
-    return null;
-  }
-  const j = await res.json().catch(() => null);
-  const inline = j?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-  if (!inline || !inline.data) return null;
-  const bin = atob(inline.data);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  // Gemini sadharonoto puro WAV dey; raw PCM ele WAV header bosiye dao.
-  const isWav = bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49; // "RI"
-  return isWav ? bytes : pcmToWav(bytes, 24000);
+  return null;
 }
 
 function pcmToWav(pcm, sampleRate) {
