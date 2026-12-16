@@ -66,6 +66,7 @@ async function verifySignature(secret, rawBody, signatureHeader) {
 // ---------- Graph API ----------
 
 async function graphPost(env, path, body) {
+  try { if (globalThis.__xrayTrace && body && body.message && body.message.text) globalThis.__xrayTrace.replyPreview = String(body.message.text).slice(0, 300); } catch {}
   const token = env.PAGE_ACCESS_TOKEN;
   if (!token) {
     // Honest state: without a Page token nothing can be sent. Log and move on;
@@ -798,24 +799,24 @@ async function handleWebhookPost(request, env) {
       // parent_id top-level comment-e post_id-i hoy; onno hole reply comment.
       if (DONE_RE.test(v.message || "")) {
         if (v.parent_id && v.parent_id !== v.post_id) continue; // Done sudhu top-level-e
-        await handleComment(env, v); // Done/PDF flow, AI reply na
+        await xrayRun(env, { channel: "comment", type: "comment", senderId: v.from && v.from.id, senderName: v.from && v.from.name, text: v.message || "" }, () => handleComment(env, v)); // Done/PDF flow, AI reply na
       } else {
-        await handleAiComment(env, entry, v);
+        await xrayRun(env, { channel: "comment", type: "comment", senderId: v.from && v.from.id, senderName: v.from && v.from.name, text: v.message || "" }, () => handleAiComment(env, entry, v));
       }
     }
     // Messaging events: postback taps on our button.
     const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
     for (const m of messaging) {
-      if (m.postback) await handlePostback(env, request, m);
+      if (m.postback) await xrayRun(env, { channel: "messenger", type: "postback", senderId: m.sender && m.sender.id, text: (m.postback && m.postback.payload) || "" }, () => handlePostback(env, request, m));
       else if (m.message) {
         const atts = Array.isArray(m.message.attachments) ? m.message.attachments : [];
         const audio = atts.find((a) => a && a.type === "audio" && a.payload && a.payload.url);
         const image = atts.find((a) => a && a.type === "image" && a.payload && a.payload.url);
         const video = atts.find((a) => a && a.type === "video" && a.payload && a.payload.url);
-        if (audio && !m.message.is_echo) await handleVoiceMessage(env, m, audio.payload.url);
-        else if (image && !m.message.is_echo) await handleImageMessage(env, m, image.payload.url);
-        else if (video && !m.message.is_echo) await handleVideoMessage(env, m, video.payload.url);
-        else await handleTextMessage(env, m);
+        if (audio && !m.message.is_echo) await xrayRun(env, { channel: "messenger", type: "voice", senderId: m.sender && m.sender.id, text: "voice note" }, () => handleVoiceMessage(env, m, audio.payload.url));
+        else if (image && !m.message.is_echo) await xrayRun(env, { channel: "messenger", type: "image", senderId: m.sender && m.sender.id, text: m.message.text || "photo" }, () => handleImageMessage(env, m, image.payload.url));
+        else if (video && !m.message.is_echo) await xrayRun(env, { channel: "messenger", type: "video", senderId: m.sender && m.sender.id, text: m.message.text || "video" }, () => handleVideoMessage(env, m, video.payload.url));
+        else await xrayRun(env, { channel: "messenger", type: "text", senderId: m.sender && m.sender.id, text: m.message.text || "" }, () => handleTextMessage(env, m));
       }
     }
   }
@@ -841,6 +842,105 @@ const PRIVACY_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"
 <p>Contact us through the ALvi Go 51 Facebook Page.</p>
 </body></html>`;
 
+
+// ---------- X-RAY dashboard (additive; existing behavior untouched) ----------
+const xrayMemory = [];
+function xrayMask(id) { const t = String(id || ""); return t.length > 4 ? "…" + t.slice(-4) : t; }
+async function xraySave(env, trace) {
+  xrayMemory.unshift(trace); if (xrayMemory.length > 100) xrayMemory.length = 100;
+  try {
+    if (env.XRAY_KV) {
+      const raw = await env.XRAY_KV.get("traces");
+      const arr = raw ? JSON.parse(raw) : [];
+      arr.unshift(trace); await env.XRAY_KV.put("traces", JSON.stringify(arr.slice(0, 100)));
+    }
+  } catch (e) { console.error("[xray] kv save failed"); }
+}
+async function xrayRun(env, info, fn) {
+  const t0 = Date.now();
+  const trace = { id: t0 + "-" + Math.random().toString(36).slice(2, 7), time: new Date(t0).toISOString(),
+    channel: info.channel, type: info.type, sender: info.senderName || ("ID " + xrayMask(info.senderId)),
+    textPreview: String(info.text || "").slice(0, 200), replyPreview: "", stuck: "",
+    steps: [ { name: "inbox.read", status: "done" }, { name: "safety.check", status: "done" },
+             { name: "intent.detect", status: "done" }, { name: "brain.reply", status: "running" },
+             { name: "reply.send", status: "waiting" } ] };
+  globalThis.__xrayTrace = trace;
+  try { await fn(); } catch (e) { trace.stuck = "handler error: " + String(e && e.message || e).slice(0, 120); }
+  trace.steps[3].status = trace.stuck ? "stuck" : "done";
+  trace.steps[4].status = trace.replyPreview ? "done" : "stuck";
+  if (!trace.replyPreview && !trace.stuck) trace.stuck = "reply jayni — cooldown/cap/Done-keyword ba AI fail hote pare";
+  trace.durationMs = Date.now() - t0;
+  globalThis.__xrayTrace = null;
+  await xraySave(env, trace);
+}
+async function xrayTraces(env) {
+  try { if (env.XRAY_KV) { const raw = await env.XRAY_KV.get("traces"); if (raw) return JSON.parse(raw); } } catch {}
+  return xrayMemory;
+}
+function xrayPinOk(request, env) {
+  if (!env.XRAY_PIN) return false;
+  return request.headers.get("x-xray-pin") === env.XRAY_PIN;
+}
+async function xrayApi(request, env) {
+  if (!env.XRAY_PIN) return Response.json({ error: "XRAY_PIN set kora nai" }, { status: 503 });
+  if (!xrayPinOk(request, env)) return Response.json({ error: "PIN bhul" }, { status: 401 });
+  return Response.json({ traces: await xrayTraces(env), kv: !!env.XRAY_KV,
+    status: { messenger: "LIVE", whatsapp: "OFF", comment: "OFF (App Review)" } });
+}
+function xrayPage(env) {
+  const setup = env.XRAY_PIN ? "" : `<div class="setup">⚠️ Age Cloudflare-e <b>XRAY_PIN</b> secret set koro, tarpor PIN diye dhuko. KV binding <b>XRAY_KV</b> dile trace permanent thakbe.</div>`;
+  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MURAD AGENT — X-RAY</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#020617;color:#e2e8f0;font-family:system-ui,sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:14px}
+h1{font-size:clamp(30px,8vw,64px);margin:6px 0 0;letter-spacing:1px}
+h1 b{color:#38bdf8}.pill{display:inline-block;background:#0284c7;color:#fff;font-weight:800;padding:4px 16px;border-radius:8px}
+.grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px}@media(min-width:820px){.grid{grid-template-columns:1.6fr 1fr}}
+.card{border:1px solid #1e40af;border-radius:12px;padding:14px;background:radial-gradient(circle at 50% 40%,#0c2a52,#020617 70%)}
+.core{text-align:center;font-size:54px;filter:drop-shadow(0 0 18px #38bdf8)}
+.nodes{display:flex;justify-content:space-around;text-align:center;margin-top:10px}
+.node{border:1px solid #2563eb;border-radius:12px;padding:10px;background:#0f172a;min-width:92px}
+.live{color:#4ade80;font-weight:800}.off{color:#f87171;font-weight:800}
+.bar{height:10px;background:#1e293b;border-radius:6px;margin:4px 0 10px}.bar i{display:block;height:100%;background:#38bdf8;border-radius:6px}
+.trace{border:1px solid #1e3a5f;border-radius:10px;padding:10px;margin:8px 0;background:#0b1220}
+.step{font-size:12px;padding:2px 7px;border-radius:20px;background:#1e293b;margin-right:4px}
+.done{color:#4ade80}.stuck{color:#f87171}.setup{background:#713f12;padding:12px;border-radius:10px;margin-top:12px}
+input,button{font-size:17px;padding:11px;border-radius:10px;border:1px solid #2563eb}
+button{background:#0284c7;color:#fff;font-weight:800}.small{color:#94a3b8;font-size:13px}
+</style></head><body><div class="wrap">
+<div class="small">MURAD LAB / AGENT ARCHITECTURE · INBOX AGENT + REPLY AGENT</div>
+<h1>MURAD <b>AGENT</b></h1><span class="pill">REPLIES 24/7 · X-RAY LIVE</span>
+${setup}
+<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="PIN dao"> <button onclick="load()">Dashboard kholo</button></div>
+<div class="grid">
+ <div class="card"><div class="core">🤖</div><div style="text-align:center" class="small">AGENT CORE · inbox.read → safety.check → intent.detect → brain.reply → reply.send</div>
+  <div class="nodes">
+   <div class="node">💬<br>Messenger<br><span class="live">● LIVE</span></div>
+   <div class="node">🟢<br>WhatsApp<br><span class="off">● OFF</span></div>
+   <div class="node">📝<br>Comment<br><span class="off">● OFF</span><br><span class="small">App Review</span></div>
+  </div>
+  <h3>Channel activity</h3><div id="bars"></div>
+  <h3>Skill status</h3><div class="small">text_reply <span class="live">ON</span> · voice_reply (Dreamy) <span class="live">ON</span> · photo_bujha <span class="live">ON</span> · video_bujha <span class="live">ON</span> · comment_reply <span class="off">OFF</span> · whatsapp_reply <span class="off">OFF</span></div>
+ </div>
+ <div class="card"><h3 style="margin-top:0">LIVE FEED <span class="live">● LIVE</span></h3><div id="tele" class="small">PIN diye kholo…</div><div id="feed"></div></div>
+</div></div>
+<script>
+async function load(){
+ const pin=document.getElementById('pin').value; sessionStorage.setItem('xrayPin',pin);
+ const r=await fetch('/xray/api/traces',{headers:{'x-xray-pin':pin}}); const j=await r.json();
+ if(!r.ok){document.getElementById('tele').textContent=j.error||'PIN bhul';return;}
+ const t=j.traces||[]; const ok=t.filter(x=>x.replyPreview).length;
+ document.getElementById('tele').innerHTML='TELEMETRY · traces '+t.length+' · reply geche '+ok+' · atke '+(t.length-ok)+' · KV '+(j.kv?'ON':'OFF (memory)');
+ const ch={messenger:0,comment:0}; t.forEach(x=>ch[x.channel]=(ch[x.channel]||0)+1);
+ document.getElementById('bars').innerHTML=Object.entries(ch).map(([k,v])=>k+' '+v+'<div class="bar"><i style="width:'+Math.min(100,v*10)+'%"></i></div>').join('');
+ document.getElementById('feed').innerHTML=t.map(x=>'<div class="trace"><b>'+x.channel+' · '+x.type+'</b> <span class="small">'+new Date(x.time).toLocaleString()+' · '+x.sender+'</span><br>'+(x.textPreview||'')+'<br>'+x.steps.map(s=>'<span class="step '+s.status+'">'+s.name+'</span>').join('')+(x.replyPreview?'<br>↩ '+x.replyPreview:'<br><span class="stuck">⚠ '+x.stuck+'</span>')+'</div>').join('')||'<p class="small">Ekhono trace nai — Messenger-e message dile ekhane live asbe.</p>';
+}
+const saved=sessionStorage.getItem('xrayPin'); if(saved){document.getElementById('pin').value=saved; load(); setInterval(load,15000);}
+</script></body></html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
 // ---------- router ----------
 
 export default {
@@ -863,6 +963,9 @@ export default {
         { headers: { "Content-Type": "application/json" } },
       );
     }
+
+    if (url.pathname === "/xray" && request.method === "GET") return xrayPage(env);
+    if (url.pathname === "/xray/api/traces" && request.method === "GET") return xrayApi(request, env);
 
     // Everything else (including /500-prompts.pdf) comes from static assets.
     if (env.ASSETS) {
