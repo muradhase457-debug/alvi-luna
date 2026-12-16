@@ -877,18 +877,12 @@ async function xrayTraces(env) {
   try { if (env.XRAY_KV) { const raw = await env.XRAY_KV.get("traces"); if (raw) return JSON.parse(raw); } } catch {}
   return xrayMemory;
 }
-function xrayPinOk(request, env) {
-  if (!env.XRAY_PIN) return false;
-  return request.headers.get("x-xray-pin") === env.XRAY_PIN;
-}
 async function xrayApi(request, env) {
-  if (!env.XRAY_PIN) return Response.json({ error: "XRAY_PIN set kora nai" }, { status: 503 });
-  if (!xrayPinOk(request, env)) return Response.json({ error: "PIN bhul" }, { status: 401 });
   return Response.json({ traces: await xrayTraces(env), kv: !!env.XRAY_KV,
     status: { messenger: "LIVE", whatsapp: "OFF", comment: "OFF (App Review)" } });
 }
 function xrayPage(env) {
-  const setup = env.XRAY_PIN ? "" : `<div class="setup">⚠️ Age Cloudflare-e <b>XRAY_PIN</b> secret set koro, tarpor PIN diye dhuko. KV binding <b>XRAY_KV</b> dile trace permanent thakbe.</div>`;
+  const setup = env.XRAY_KV ? "" : `<div class="setup">KV binding <b>XRAY_KV</b> dile trace permanent thakbe, na dile memory-te thake.</div>`;
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>MURAD AGENT — X-RAY</title>
 <style>
@@ -912,7 +906,7 @@ button{background:#0284c7;color:#fff;font-weight:800}.small{color:#94a3b8;font-s
 <div class="small">MURAD LAB / AGENT ARCHITECTURE · INBOX AGENT + REPLY AGENT</div>
 <h1>MURAD <b>AGENT</b></h1><span class="pill">REPLIES 24/7 · X-RAY LIVE</span>
 ${setup}
-<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="PIN dao"> <button onclick="load()">Dashboard kholo</button></div>
+<div style="margin-top:14px"><button onclick="load()">Refresh</button></div>
 <div class="grid">
  <div class="card"><div class="core">🤖</div><div style="text-align:center" class="small">AGENT CORE · inbox.read → safety.check → intent.detect → brain.reply → reply.send</div>
   <div class="nodes">
@@ -923,20 +917,19 @@ ${setup}
   <h3>Channel activity</h3><div id="bars"></div>
   <h3>Skill status</h3><div class="small">text_reply <span class="live">ON</span> · voice_reply (Dreamy) <span class="live">ON</span> · photo_bujha <span class="live">ON</span> · video_bujha <span class="live">ON</span> · comment_reply <span class="off">OFF</span> · whatsapp_reply <span class="off">OFF</span></div>
  </div>
- <div class="card"><h3 style="margin-top:0">LIVE FEED <span class="live">● LIVE</span></h3><div id="tele" class="small">PIN diye kholo…</div><div id="feed"></div></div>
+ <div class="card"><h3 style="margin-top:0">LIVE FEED <span class="live">● LIVE</span></h3><div id="tele" class="small">Live feed load hocche…</div><div id="feed"></div></div>
 </div></div>
 <script>
 async function load(){
- const pin=document.getElementById('pin').value; sessionStorage.setItem('xrayPin',pin);
- const r=await fetch('/xray/api/traces',{headers:{'x-xray-pin':pin}}); const j=await r.json();
- if(!r.ok){document.getElementById('tele').textContent=j.error||'PIN bhul';return;}
+ const r=await fetch('/xray/api/traces'); const j=await r.json();
+ if(!r.ok){document.getElementById('tele').textContent=j.error||'load hoy nai';return;}
  const t=j.traces||[]; const ok=t.filter(x=>x.replyPreview).length;
  document.getElementById('tele').innerHTML='TELEMETRY · traces '+t.length+' · reply geche '+ok+' · atke '+(t.length-ok)+' · KV '+(j.kv?'ON':'OFF (memory)');
  const ch={messenger:0,comment:0}; t.forEach(x=>ch[x.channel]=(ch[x.channel]||0)+1);
  document.getElementById('bars').innerHTML=Object.entries(ch).map(([k,v])=>k+' '+v+'<div class="bar"><i style="width:'+Math.min(100,v*10)+'%"></i></div>').join('');
  document.getElementById('feed').innerHTML=t.map(x=>'<div class="trace"><b>'+x.channel+' · '+x.type+'</b> <span class="small">'+new Date(x.time).toLocaleString()+' · '+x.sender+'</span><br>'+(x.textPreview||'')+'<br>'+x.steps.map(s=>'<span class="step '+s.status+'">'+s.name+'</span>').join('')+(x.replyPreview?'<br>↩ '+x.replyPreview:'<br><span class="stuck">⚠ '+x.stuck+'</span>')+'</div>').join('')||'<p class="small">Ekhono trace nai — Messenger-e message dile ekhane live asbe.</p>';
 }
-const saved=sessionStorage.getItem('xrayPin'); if(saved){document.getElementById('pin').value=saved; load(); setInterval(load,15000);}
+load(); setInterval(load,15000);
 </script></body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
