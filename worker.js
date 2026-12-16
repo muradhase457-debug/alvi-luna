@@ -447,7 +447,7 @@ async function sendVoice(env, senderId, wavBytes) {
 // Voice banano/pathano fail hole tokhon-i text jabe, jate chup na thake.
 async function sendReplyWithVoice(env, senderId, reply) {
   if (!reply.speak) { await sendText(env, senderId, reply.text); return; }
-  const wav = await geminiTts(env, /এম ডি অ্যাস\s*$/.test(reply.speak) ? reply.speak : reply.speak + ' এম ডি অ্যাস');
+  const wav = await geminiTts(env, /এম ডি অ্যাসিস্ট্যান্ট\s*$/.test(reply.speak) ? reply.speak : reply.speak + ' এম ডি অ্যাসিস্ট্যান্ট');
   if (wav && await sendVoice(env, senderId, wav)) return;
   await sendText(env, senderId, reply.text);
 }
