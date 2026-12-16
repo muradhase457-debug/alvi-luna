@@ -7,6 +7,12 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
+  "kv_namespaces": [
+    {
+      "binding": "XRAY_KV",
+      "id": "f1efdf334c374d9aaf195efb5ff555"
+    }
+  ],
   "assets": {
     "binding": "ASSETS",
     "directory": "./public",
