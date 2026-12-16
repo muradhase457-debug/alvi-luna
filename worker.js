@@ -1909,6 +1909,92 @@ function cloneModel(key){
   o.traverse(function(n){if(n.isMesh){n.castShadow=true;n.frustumCulled=false;}});
   return {obj:o,animations:g.animations};
 }
+
+/* ===== SEATED POSE (boss-er design chhobi: sobai chair-e bosa, desk-e laptop) ===== */
+function findBone(obj,re){var f=null;obj.traverse(function(n){if(!f&&n.isBone&&re.test(n.name))f=n;});return f;}
+function aimBone(bone,child,targetDir){
+  if(!bone||!child)return;
+  bone.updateWorldMatrix(true,true);
+  var bp=new THREE.Vector3(),cp=new THREE.Vector3();
+  bone.getWorldPosition(bp);child.getWorldPosition(cp);
+  var cur=cp.sub(bp);if(cur.lengthSq()<1e-8)return;cur.normalize();
+  var delta=new THREE.Quaternion().setFromUnitVectors(cur,targetDir.clone().normalize());
+  var wq=new THREE.Quaternion();bone.getWorldQuaternion(wq);
+  var newW=delta.multiply(wq);
+  var pq=new THREE.Quaternion();
+  if(bone.parent)bone.parent.getWorldQuaternion(pq);
+  bone.quaternion.copy(pq.invert().multiply(newW));
+  bone.updateWorldMatrix(true,true);
+}
+function dirMix(fwd,up,side,f,u,sd){
+  return fwd.clone().multiplyScalar(f).add(up.clone().multiplyScalar(u)).add(side.clone().multiplyScalar(sd||0)).normalize();
+}
+function poseSeatedRig(obj,holder){
+  holder.updateWorldMatrix(true,true);
+  var hq=new THREE.Quaternion();holder.getWorldQuaternion(hq);
+  var fwd=new THREE.Vector3(0,0,1).applyQuaternion(hq);fwd.y=0;fwd.normalize();
+  var up=new THREE.Vector3(0,1,0);
+  var side=new THREE.Vector3().crossVectors(up,fwd).normalize(); // character-er ek pas
+  var B=function(re){return findBone(obj,re);};
+  var hips=B(/^(Hips|pelvis)/i);
+  // paa: thigh shamne (desk-er niche), shin niche, paa matite shamne
+  [["Left","_l_"],["Right","_r_"]].forEach(function(pr){
+    var thigh=B(new RegExp("("+pr[0]+"UpLeg|leg_upper"+pr[1]+")","i"));
+    var shin=B(new RegExp("^("+pr[0]+"Leg|leg_lower"+pr[1]+")","i"));
+    var foot=B(new RegExp("("+pr[0]+"Foot|ankle"+pr[1]+")","i"));
+    var toe=B(new RegExp("("+pr[0]+"Toe|ball"+pr[1]+")","i"));
+    aimBone(thigh,shin,dirMix(fwd,up,side,1,-.10,0));
+    aimBone(shin,foot,dirMix(fwd,up,side,.06,-1,0));
+    aimBone(foot,toe,dirMix(fwd,up,side,1,-.18,0));
+  });
+  // merudondo halka shamne jhuke laptop-er dike
+  var spine=B(/^(Spine_0|spine_0)/i)||B(/^Spine/i);
+  var spineNext=B(/^(Spine1|spine_1)/i);
+  aimBone(spine,spineNext,dirMix(fwd,up,side,.16,1,0));
+  // haat: upper arm niche-shamne, forearm shamne keyboard-e
+  [["Left","_l_"],["Right","_r_"]].forEach(function(pr){
+    var upper=B(new RegExp("("+pr[0]+"Arm_|arm_upper"+pr[1]+")","i"));
+    var fore=B(new RegExp("("+pr[0]+"ForeArm_|arm_lower"+pr[1]+")","i"));
+    var hand=B(new RegExp("("+pr[0]+"Hand_|hand"+pr[1]+")","i"));
+    if(!upper||!fore)return;
+    var sp=new THREE.Vector3(),ep=new THREE.Vector3();
+    upper.getWorldPosition(sp);fore.getWorldPosition(ep);
+    var outSign=Math.sign(ep.clone().sub(sp).dot(side))||1;
+    aimBone(upper,fore,dirMix(fwd,up,side,.38,-1,outSign*.16));
+    aimBone(fore,hand,dirMix(fwd,up,side,1,-.10,-outSign*.10));
+  });
+  // matha halka niche, screen-er dike
+  var neck=B(/^(Neck_|neck_)/i),head=B(/^(Head_|head_0_0)/i);
+  aimBone(neck,head,dirMix(fwd,up,side,.22,1,0));
+  return hips;
+}
+function clipBelow(obj,worldY){
+  var plane=new THREE.Plane(new THREE.Vector3(0,1,0),-worldY);
+  obj.traverse(function(n){
+    if(n.isMesh&&n.material){
+      n.material=n.material.clone();
+      n.material.clippingPlanes=[plane];
+      n.material.clipShadows=true;
+    }
+  });
+  return plane;
+}
+function fakeSeatedLegs(holder,pants,shoe,stocking,drop){drop=drop||.50;
+  // rig nai emon model-er jonno: chair-e bosa paa (thigh shamne, shin niche, juto matite)
+  var mat=new THREE.MeshStandardMaterial({color:pants,roughness:.85});
+  var smat=new THREE.MeshStandardMaterial({color:shoe,roughness:.6});
+  [-.115,.115].forEach(function(x){
+    var thigh=new THREE.Mesh(new THREE.CylinderGeometry(.072,.06,.46,14),mat);
+    thigh.rotation.x=Math.PI/2-.08;thigh.position.set(x,-.01,.24);thigh.castShadow=true;holder.add(thigh);
+    var knee=new THREE.Mesh(new THREE.SphereGeometry(.062,14,12),mat);
+    knee.position.set(x,-.03,.46);holder.add(knee);
+    var shin=new THREE.Mesh(new THREE.CylinderGeometry(.052,.04,drop-.04,14),stocking?new THREE.MeshStandardMaterial({color:stocking,roughness:.8}):mat);
+    shin.position.set(x,-(drop/2+.02),.465);shin.castShadow=true;holder.add(shin);
+    var foot=new THREE.Mesh(new THREE.BoxGeometry(.085,.045,.24),smat);
+    foot.position.set(x,-drop+.015,.53);foot.castShadow=true;holder.add(foot);
+  });
+}
+
 var seats=[];
 (function(){
   var C={x:.6,z:-1.6};
@@ -1937,44 +2023,62 @@ function buildTeam(){
   try{if(!window.MD_NO_OFFICE){var off=cloneModel("office");fitModel(off.obj,5.6);place(off.obj,7.6,0,-9.2,.35);}}catch(e){}
   // MD Model elevated desk-e
   var md=cloneModel("model");fitModel(md.obj,1.72);
-  var mdG=place(md.obj,-6.6,.86,-8.15,.28);
-  var mdChair=cloneModel("modelChair");fitModel(mdChair.obj,1.25);place(mdChair.obj,-5.3,.86,-8.1,-.7);
+  // MD Model chair-e bosa: rig nai, tai skirt-er niche clip + bosa paa, chair pichone
+  var mdChair=cloneModel("modelChair");fitModel(mdChair.obj,1.25);place(mdChair.obj,-6.6,.86,-8.42,.28);
+  var mdHolder=new THREE.Group();mdHolder.position.set(-6.6,1.50,-8.22);mdHolder.rotation.y=.28;scene.add(mdHolder);
+  var mdb=new THREE.Box3().setFromObject(md.obj),mdc=mdb.getCenter(new THREE.Vector3());
+  md.obj.position.set(-mdc.x,-mdb.min.y-.86,-mdc.z);
+  mdHolder.add(md.obj);
+  clipBelow(md.obj,1.52);
+  fakeSeatedLegs(mdHolder,0xc94f4f,0xc94f4f,0xc94f4f,.62);
+  var mdG=mdHolder;
   monitor(-8.35,1.79,-7.9,.6,"MD MODEL");monitor(-4.95,1.79,-7.5,-.1,"AI OPERATIONS");
   laptop(-6.6,1.82,-7.55,.28,{name:"MD Model",icon:"👑"});
-  var mdLabel=labelSprite("👑 MD Model","SUPERVISOR · 24/7","#f5b301");mdLabel.position.set(-6.6,3.4,-8.2);mdLabel.scale.set(2.4,.6,1);scene.add(mdLabel);
-  labels.push({sp:mdLabel,y:3.4,ph:0});
+  var mdLabel=labelSprite("👑 MD Model","SUPERVISOR · 24/7","#f5b301");mdLabel.position.set(-6.6,3.15,-8.35);mdLabel.scale.set(2.4,.6,1);scene.add(mdLabel);
+  labels.push({sp:mdLabel,y:3.15,ph:0});
   window._mdGroup=mdG;
   AGENTS.forEach(function(agent,i){
     var s=seats[i];
     var radial={x:Math.sin(s.a),z:Math.cos(s.a)};
     var face=Math.atan2(-radial.x,-radial.z); // center/MD-r dike mukh
     deskSegment(s.x,s.z,face);
-    var chx=s.x+radial.x*.95, chz=s.z+radial.z*.95;
+    var chx=s.x+radial.x*.80, chz=s.z+radial.z*.80;
     var chair=cloneModel("agentChair");fitModel(chair.obj,1.08);
     place(chair.obj,chx,0,chz,face);
-    var targetH=agent.file==="scan"?1.02:1.78;
-    var seatY=agent.file==="scan"?.62:-.18;
-    var holder=new THREE.Group();holder.position.set(chx,seatY,chz);holder.rotation.y=face;scene.add(holder);
-    holder.userData={agent:agent,baseY:seatY,ph:i*1.3,baseRy:face};
+    var rigged=agent.file!=="scan";
+    var holder=new THREE.Group();holder.position.set(chx,0,chz);holder.rotation.y=face;scene.add(holder);
+    holder.userData={agent:agent,baseY:0,ph:i*1.3,baseRy:face};
     agent._group=holder;
     var putModel=function(m){
-      fitModel(m.obj,targetH);
+      fitModel(m.obj,1.78);
       var b=new THREE.Box3().setFromObject(m.obj),c=b.getCenter(new THREE.Vector3());
-      if(agent.file==="scan")m.obj.position.set(-c.x,-b.min.y,-c.z);else m.obj.position.set(0,-b.min.y,0);
+      m.obj.position.set(-c.x,-b.min.y,-c.z);
       holder.add(m.obj);
-      if(m.animations&&m.animations.length){
-        var mixer=new THREE.AnimationMixer(m.obj);
-        var act=mixer.clipAction(m.animations[0]);act.play();mixer.update(.45);act.paused=true;
+      if(rigged){
+        // asol rig diye chair-e bosano: thigh shamne, shin niche, haat keyboard-e
+        var hips=poseSeatedRig(m.obj,holder);
+        holder.updateWorldMatrix(true,true);
+        var bb=new THREE.Box3().setFromObject(m.obj);
+        holder.position.y-=bb.min.y; // paa matite
+        if(hips){var hp=new THREE.Vector3();hips.getWorldPosition(hp);
+          holder.position.x-=(hp.x-chx);holder.position.z-=(hp.z-chz);} // pelvis chair-er majhe
+      }else{
+        // rig nai (scan man): komor porjonto chair-e bosiye niche clip + bosa paa
+        holder.position.y=.50;
+        m.obj.position.y=-b.min.y-.90;
+        clipBelow(m.obj,.52);
+        fakeSeatedLegs(holder,0x2e3440,0x1c1c1c,null);
       }
+      holder.userData.baseY=holder.position.y;
     };
     if(agent.file==="scan")putModel(cloneModel(agent.file));
     else{var ld=new GLTFLoader();ld.setMeshoptDecoder(MeshoptDecoder);
       ld.load(GLB_BASE+FILES[agent.file],function(g){g.scene.traverse(function(n){if(n.isMesh){n.castShadow=true;n.frustumCulled=false;}});
         putModel({obj:g.scene,animations:g.animations});});}
-    laptop(s.x+radial.x*.12,.9,s.z+radial.z*.12,Math.atan2(radial.x,radial.z),agent);
+    laptop(s.x+radial.x*.22,.9,s.z+radial.z*.22,Math.atan2(radial.x,radial.z),agent);
     var lb=labelSprite(agent.icon+" "+agent.name,"","#22d3ee");
-    lb.position.set(chx,2.05,chz);lb.scale.set(1.5,.375,1);scene.add(lb);
-    labels.push({sp:lb,y:2.05,ph:i});
+    lb.position.set(chx,1.78,chz);lb.scale.set(1.5,.375,1);scene.add(lb);
+    labels.push({sp:lb,y:1.78,ph:i});
   });
 }
 function refreshData(){
@@ -1990,7 +2094,7 @@ function init(){
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.localClippingEnabled=true;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
   wrap.appendChild(renderer.domElement);
   scene=new THREE.Scene();
   camera=new THREE.PerspectiveCamera(42,16/10,.1,120);
@@ -2027,9 +2131,9 @@ function init(){
     var dt=Math.min(.05,(now-last)/1000);last=now;clockT+=dt;
     mixers.forEach(function(m){m.update(dt);});
     labels.forEach(function(l){if(l.sp)l.sp.position.y=l.y+Math.sin(clockT*1.4+l.ph)*.05;});
-    AGENTS.forEach(function(a,i){if(a._group){a._group.position.y=a._group.userData.baseY+Math.sin(clockT*1.6+i*1.3)*.018;
+    AGENTS.forEach(function(a,i){if(a._group){a._group.position.y=a._group.userData.baseY;
       a._group.rotation.y=a._group.userData.baseRy+Math.sin(clockT*.5+i)*0.05;}});
-    if(window._mdGroup){window._mdGroup.rotation.y=Math.sin(clockT*.45)*.09;}
+    if(window._mdGroup){window._mdGroup.rotation.y=.28+Math.sin(clockT*.45)*.05;}
     controls.update();renderer.render(scene,camera);
   })(last);
   // view buttons
