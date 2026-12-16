@@ -496,7 +496,7 @@ function aiGuardOk(senderId) {
   aiCountToday++;
   return true;
 }
-const IDENTITY_RE = /ke tumi|tumi ke|murad (vai )?(koi|kothay)|muradke dao|কে তুমি|তুমি কে|মুরাদ (ভাই )?(কই|কোথায়)|মুরাদকে দাও|who are you|where is murad/i;
+const IDENTITY_RE = /ke tumi|tumi ke|murad (vai )?(koi|kothay)|muradke dao|কে তুমি(?![\u0980-\u09FE])|তুমি কে(?![\u0980-\u09FE])|মুরাদ (ভাই )?(কই|কোথায়)|মুরাদকে দাও|who are you|where is murad/i;
 const IDENTITY_REPLY = "আমি Murad-এর AI assistant, এই Page-এ Murad-এর হয়ে উত্তর দিচ্ছি। Murad এখন ব্যস্ত আছেন, আপনার কথাটা আমি ওনাকে জানিয়ে দিচ্ছি — পরে উনি নিজে reply দেবেন ইনশাআল্লাহ। ততক্ষণে বলুন, আমি কিভাবে সাহায্য করতে পারি? 🙂";
 const HOLDING_REPLY = "আসসালামু আলাইকুম, আপনার message পেয়েছি। আমি Murad-এর AI assistant — Murad এখন ব্যস্ত, আপনার কথাটা ওনাকে জানিয়ে দিচ্ছি, উনি নিজে দেখে reply দেবেন ইনশাআল্লাহ। 🙂";
 const holdingSentAt = new Map();
