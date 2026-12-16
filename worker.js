@@ -441,7 +441,7 @@ async function sendVoice(env, senderId, wavBytes) {
 // Voice banano/pathano fail hole tokhon-i text jabe, jate chup na thake.
 async function sendReplyWithVoice(env, senderId, reply) {
   if (!reply.speak) { await sendText(env, senderId, reply.text); return; }
-  const wav = await geminiTts(env, reply.speak);
+  const wav = await geminiTts(env, /এম ডি অ্যাস\s*$/.test(reply.speak) ? reply.speak : reply.speak + ' এম ডি অ্যাস');
   if (wav && await sendVoice(env, senderId, wav)) return;
   await sendText(env, senderId, reply.text);
 }
@@ -516,6 +516,7 @@ async function guardOrHolding(env, senderId) {
 }
 
 async function sendText(env, senderId, text) {
+  if (!/MD ASS\s*$/.test(text)) text = text + "\nMD ASS";
   await graphPost(env, `/me/messages`, {
     recipient: { id: senderId },
     messaging_type: "RESPONSE",
