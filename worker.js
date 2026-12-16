@@ -159,7 +159,7 @@ async function handlePostback(env, request, messaging) {
 // (per-isolate): 60s cooldown per sender, 100 AI replies/day. For a hard
 // global cap, move these counters to Cloudflare KV later.
 const AI_MODEL = "gemini-flash-lite-latest";
-const AI_COOLDOWN_MS = 60_000;
+const AI_COOLDOWN_MS = 8_000; // NO-DROP: chhoto cooldown, block hole holding reply jabe, chup na
 const AI_DAILY_CAP = 100;
 const aiLastReplyAt = new Map();
 let aiDay = "";
@@ -283,7 +283,10 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     "Bangla/Banglish-e chhoto, misti, bondhusulov reply dao. " +
     "Manush jevabe boleche (tui/tumi/apni, Bangla ba Banglish) sevabei miliye bolo. " +
     "Dam, stock, delivery ba order niye nije theke kichu baniye bolbe na — " +
-    "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte." + (extraContext || "") + "\n" +
+    "bolbe Murad confirm kore janabe. Keu PDF chaile bolbe post-e 'Done' comment korte. " +
+    "VOICE NIYOM: voice chaile voice reply obosshoi pathano hobe — kokhono bolbe na voice dite pari na / sujog nei / likhe dilam. " +
+    "TONE: customer rag/rude holeo tumi shanto misti thakbe, kokhono rag korbe na; tui/tumi tone milabe kintu bhodro vabe. " +
+    "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe." + (extraContext || "") + "\n" +
     (audioPart
       ? "Niche ekta voice message ache. Mon diye shune bujhe tar uttor dao. " +
         "Voice-e ja bola hoyeche ta hubuhu tule dio na, sudhu sundor kore jobab dao."
@@ -310,7 +313,7 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
           : "Message: " + userText.slice(0, 1000)) +
     (wantVoice
       ? "\nReply-ta voice message-eo bola hobe. Sudhu ei JSON dao, ar kichu na: " +
-        '{"reply":"likha reply","speak":"sei eki kotha Bangla horofe, emoji ba link chara, mukhe bolar moto kore"}'
+        '{"reply":"likha reply","speak":"sei eki kotha PURA Bangla horofe, ekta English letter-o na, emoji/link chara, mukhe bolar moto"}'
       : "");
   let res;
   try {
@@ -449,7 +452,12 @@ async function handleTextMessage(env, messaging) {
   if (!senderId || !text.trim()) return;
   if (messaging.message && messaging.message.is_echo) return; // own message
   if (DONE_RE.test(text)) return; // Done keyword: PDF flow handles it, not AI
-  if (!aiGuardOk(senderId)) return;
+  if (IDENTITY_RE.test(text)) {
+    await p1SaveHandoff(env, senderId, text, { sentiment: "neutral", intent: "identity" });
+    await sendText(env, senderId, IDENTITY_REPLY);
+    return;
+  }
+  if (!(await guardOrHolding(env, senderId))) return;
   await graphPost(env, `/me/messages`, {
     recipient: { id: senderId },
     sender_action: "typing_on",
@@ -465,7 +473,7 @@ async function handleTextMessage(env, messaging) {
   }
   const ctx = await p1Context(env, senderId, text, analysis);
   const reply = await geminiReply(env, text, null, WANTS_VOICE_RE.test(text), null, null, ctx);
-  if (!reply) return;
+  if (!reply) { await sendText(env, senderId, HOLDING_REPLY); return; }
   await sendReplyWithVoice(env, senderId, reply);
 }
 
@@ -488,6 +496,19 @@ function aiGuardOk(senderId) {
   aiCountToday++;
   return true;
 }
+const IDENTITY_RE = /ke tumi|tumi ke|murad (vai )?(koi|kothay)|muradke dao|কে তুমি|তুমি কে|মুরাদ (ভাই )?(কই|কোথায়)|মুরাদকে দাও|who are you|where is murad/i;
+const IDENTITY_REPLY = "আমি Murad-এর AI assistant, এই Page-এ Murad-এর হয়ে উত্তর দিচ্ছি। Murad এখন ব্যস্ত আছেন, আপনার কথাটা আমি ওনাকে জানিয়ে দিচ্ছি — পরে উনি নিজে reply দেবেন ইনশাআল্লাহ। ততক্ষণে বলুন, আমি কিভাবে সাহায্য করতে পারি? 🙂";
+const HOLDING_REPLY = "আসসালামু আলাইকুম, আপনার message পেয়েছি। আমি Murad-এর AI assistant — Murad এখন ব্যস্ত, আপনার কথাটা ওনাকে জানিয়ে দিচ্ছি, উনি নিজে দেখে reply দেবেন ইনশাআল্লাহ। 🙂";
+const holdingSentAt = new Map();
+async function guardOrHolding(env, senderId) {
+  if (aiGuardOk(senderId)) return true;
+  const now = Date.now();
+  if (now - (holdingSentAt.get(senderId) || 0) > 60_000) {
+    holdingSentAt.set(senderId, now);
+    await sendText(env, senderId, HOLDING_REPLY); // chup thaka na — holding reply jabei
+  }
+  return false;
+}
 
 async function sendText(env, senderId, text) {
   await graphPost(env, `/me/messages`, {
@@ -509,7 +530,7 @@ function bytesToBase64(bytes) {
 async function handleVoiceMessage(env, messaging, audioUrl) {
   const senderId = messaging.sender && messaging.sender.id;
   if (!senderId || !audioUrl) return;
-  if (!aiGuardOk(senderId)) return;
+  if (!(await guardOrHolding(env, senderId))) return;
   await graphPost(env, `/me/messages`, {
     recipient: { id: senderId },
     sender_action: "typing_on",
@@ -564,7 +585,7 @@ async function handleImageMessage(env, messaging, imageUrl) {
   const caption = (messaging.message && messaging.message.text) || "";
   if (!senderId || !imageUrl) return;
   if (DONE_RE.test(caption)) return; // Done keyword: PDF flow handles it, not AI
-  if (!aiGuardOk(senderId)) return;
+  if (!(await guardOrHolding(env, senderId))) return;
   await graphPost(env, `/me/messages`, {
     recipient: { id: senderId },
     sender_action: "typing_on",
@@ -629,7 +650,7 @@ async function handleVideoMessage(env, messaging, videoUrl) {
   const caption = (messaging.message && messaging.message.text) || "";
   if (!senderId || !videoUrl) return;
   if (DONE_RE.test(caption)) return; // Done keyword: PDF flow handles it, not AI
-  if (!aiGuardOk(senderId)) return;
+  if (!(await guardOrHolding(env, senderId))) return;
   await graphPost(env, `/me/messages`, {
     recipient: { id: senderId },
     sender_action: "typing_on",
