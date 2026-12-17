@@ -176,7 +176,13 @@ const TTS_VOICE = "Sulafat"; // Murad-er pochondo: Dreamy style
 // korkosh shonay (Murad report). Murad-er pochonder exact Dreamy style
 // ferot, chhoto + porishkar delimiter soho; sample transcript-e jachai
 // kora je instruction pore fele na, gola soft/gentle ashe.
-const DREAMY_STYLE = "Read the following Bengali text aloud exactly as written, word for word, adding nothing and changing nothing. Voice: a soft, sweet adult woman, dreamy and gentle, calm, natural conversational pacing, not too slow, tender emotion, quiet affection, a faint smile in the voice, delicate pauses. Clearly a grown woman, like a real person speaking from the heart, not a robot.\n\nText to read:\n";
+// 2026-12-17 Murad report: lomba English style instruction majhe majhe
+// mukhe pore fele (30-40s English), style tulle Dreamy gola haray.
+// Somadhan: chhoto director-note + colon + transcript (exact Dreamy
+// descriptor rakha), ar pathanor age duration + transcript jachai —
+// English/lomba hole fele diye abar banano hoy (geminiTts dekho).
+const DREAMY_STYLE = "Say the following Bengali transcript exactly as written, in a soft, sweet adult woman's voice — dreamy and gentle, calm, natural conversational pacing, tender emotion, quiet affection, a faint smile in the voice, delicate pauses, like a real person speaking from the heart, not a robot: ";
+const DREAMY_STYLE_ALT = "In a soft, sweet, dreamy, gentle adult woman's voice, warm and tender with a faint smile, read only this Bengali transcript: ";
 function cleanSpeak(text){
   let t=String(text||"").replace(/[A-Za-z]/g," ").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}#*_`~|<>]/gu," ").replace(/\s+/g," ").trim();
   t=t.replace(/এম\s*ডি\s*অ্যাসিস্ট্যান্ট[।.!?\s]*$/,"").trim();
@@ -384,33 +390,65 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
 }
 
 // Reply text -> voice (Gemini TTS). WAV bytes ferot dey, fail hole null.
-// Prothom model fail/quota-sesh hole ditiyo model try kore.
+// Dreamy style-i prothom pochondo; duration/transcript jachai-e English
+// leak dhora porle oi audio fele abar banano hoy. Plain transcript
+// shudhu sesh fallback. Quota (429) model skip kore porer model-e jay.
+async function ttsTranscriptOk(env, wavBytes) {
+  try {
+    let bin = "";
+    for (let i = 0; i < wavBytes.length; i += 8192)
+      bin += String.fromCharCode(...wavBytes.subarray(i, i + 8192));
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent`,
+      { method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ parts: [
+          { text: "Transcribe this audio exactly as spoken, in the original language and script. Output only the transcript." },
+          { inline_data: { mime_type: "audio/wav", data: btoa(bin) } },
+        ] }] }) });
+    if (!res.ok) return null;
+    const j = await res.json().catch(() => null);
+    const heard = (j?.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim();
+    if (!heard) return null;
+    const latin = (heard.match(/[A-Za-z]/g) || []).length;
+    const bengali = (heard.match(/[\u0980-\u09FF]/g) || []).length;
+    const leak = /soft|sweet|dreamy|gentle|transcript|exactly|voice|woman|robot|following|read|speak|Bengali/i.test(heard);
+    return latin <= 4 && !leak && bengali >= 8;
+  } catch { return null; }
+}
 async function geminiTts(env, speakText) {
   const key = env.GEMINI_API_KEY;
   if (!key || !speakText) return null;
-  for (const model of TTS_MODELS) {
+  const speak = cleanSpeak(speakText);
+  const maxSeconds = (speak.match(/[\u0980-\u09FF]/g) || []).length / 6 + 3;
+  const attempts = [
+    [TTS_MODELS[0], DREAMY_STYLE], [TTS_MODELS[0], DREAMY_STYLE_ALT],
+    [TTS_MODELS[1], DREAMY_STYLE], [TTS_MODELS[1], DREAMY_STYLE_ALT],
+    [TTS_MODELS[0], ""], [TTS_MODELS[1], ""],
+  ];
+  const quotaDead = new Set();
+  for (const [model, style] of attempts) {
+    if (quotaDead.has(model)) continue;
     let res;
     try {
       res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
+        { method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: DREAMY_STYLE + cleanSpeak(speakText) }] }],
+            contents: [{ parts: [{ text: style + speak }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
             },
-          }),
-        },
-      );
+          }) });
     } catch (err) {
       console.error(`[luna] TTS call failed (${model}, network): ${String(err)}`);
       continue;
     }
     if (!res.ok) {
       console.error(`[luna] TTS call failed (${model}): HTTP ${res.status}`);
+      if (res.status === 429) quotaDead.add(model);
       continue;
     }
     const j = await res.json().catch(() => null);
@@ -419,9 +457,19 @@ async function geminiTts(env, speakText) {
     const bin = atob(inline.data);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    // Gemini sadharonoto puro WAV dey; raw PCM ele WAV header bosiye dao.
-    const isWav = bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49; // "RI"
-    return isWav ? bytes : pcmToWav(bytes, 24000);
+    const isWav = bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49;
+    const wav = isWav ? bytes : pcmToWav(bytes, 24000);
+    const secs = Math.max(0, (wav.length - 44) / 48000);
+    if (secs > maxSeconds) {
+      console.error(`[luna] TTS leak sondeho ${secs.toFixed(1)}s > ${maxSeconds.toFixed(1)}s, fele dilam`);
+      continue;
+    }
+    const ok = await ttsTranscriptOk(env, wav);
+    if (ok === false) {
+      console.error("[luna] TTS transcript-e English/leak, fele dilam");
+      continue;
+    }
+    return wav;
   }
   return null;
 }
