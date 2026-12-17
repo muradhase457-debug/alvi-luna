@@ -235,7 +235,7 @@ function p1Analyze(text){
 const NOTE_FACTS=[
   ["মুরাদের বাসা কোথায়?","কাকিনীবাগ - রূপগঞ্জ - নারায়ণগঞ্জে"],
   ["মুরাদ ভাই কি কাজ করে?","Pran RFL Company তে DPL STORE এ কাজ করেন"],
-  ["মুরাদ এখন কোথায় আছে?","এখনকার বাংলাদেশ সময় অনুযায়ী বলবে — সকাল ৮টা থেকে রাত ৮টা পর্যন্ত হলে বলবে: ওনি গুরুত্বপূর্ণ কাজে এখন ব্যস্ত আছেন। রাত ৮টা থেকে সকাল ৮টা পর্যন্ত হলে বলবে: ওনি এখন ওনার নিজ বাসায় উপস্থিত আছেন, চাইলে কল করতে পারেন বা আমাকে বলতে পারেন, আমি এক্ষুনি জানিয়ে দিবো"],
+  ["মুরাদ এখন কোথায় আছে?","এখনকার বাংলাদেশ সময় অনুযায়ী বলবে — সকাল ৮টা থেকে রাত ৮টা পর্যন্ত হলে বলবে: মুরাদ ভাই এখন অফিসে আছেন। কিছু জানানোর থাকলে আমাকে বলতে পারেন, আমি ওনাকে জানিয়ে দেবো। রাত ৮টা থেকে সকাল ৮টা পর্যন্ত হলে বলবে: ওনি এখন ওনার নিজ বাসায় উপস্থিত আছেন, চাইলে কল করতে পারেন বা আমাকে বলতে পারেন, আমি এক্ষুনি জানিয়ে দিবো"],
 ];
 function p1NoteFacts(text){
   const t=String(text||'').toLowerCase();
@@ -317,7 +317,7 @@ async function geminiReply(env, userText, audioPart, wantVoice, imagePart, video
     "VOICE NIYOM: voice chaile voice reply obosshoi pathano hobe — kokhono bolbe na voice dite pari na / sujog nei / likhe dilam. " +
     "TONE: customer rag/rude holeo shanto misti thakbe, kokhono rag korbe na; sob somoy apni kore bhodro vabe bolo. " +
     "Majhkhane notun greeting ba bolun ki sahajjo korte pari bolbe na; thik ache/accha/ok bolle prosongo bujhe manusher moto uttor dao — sommoti hole kotha egiye nao, biday hole ushno closing, script-er moto ek-i uttor na. " +
-    "Keu ke tumi ba Murad koi jiggesh korle bolo tumi Murad-er AI assistant, Murad byasto, kothata janiye dichho, pore Murad nije reply debe. " +
+    "Keu tumi ke jiggesh korle bolo tumi Murad-er AI assistant. Kintu Murad koi/kothay ache jiggesh korle generic byasto bolbe NA — note-er somoy-bhittik uttortai hubuhu bolo (sokal 8ta-rat 8ta: Murad bhai ekhon office-e achen), note-er uttor sob niyomer age. " +
     "SADHARON GYAN: Tumi purno khomotar AI assistant. Jekono proshno ba kaj — gona, hisab, lekha, onubad, poramorsho, sadharon gyan, chhobi/video/voice bujha — nijer gyan-buddhi diye nijei shoja sothik uttor dao. Egulor jonno note ba Murad-er confirm lagbe na, kokhono eriye jabe na. Note shudhu Murad-er byaktigoto tothyer jonno; dam/stock/delivery Murad confirm korbe. " +
     (extraContext ? extraContext : "\nEkhon Bangladesh somoy: " + new Date().toLocaleString("en-GB",{timeZone:"Asia/Dhaka",hour12:true}) + ". Murad-er note theke sothik tothyo (Murad niye proshne ei tothyoi bolo, somoy-bhittik niyom thakle ekhonkar somoy onujayi thik uttortai bolo, baniye na): " + NOTE_FACTS.map(c=>c[0]+": "+c[1]).join(" | ")) + "\n" +
     (audioPart
