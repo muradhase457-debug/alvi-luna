@@ -1,0 +1,35 @@
+{
+ "_comment": "Model order ekhan theke bodlano jay, code chhute hobe na. Chhobi (sadharon): 3.1-flash-lite prothome. Gona/jog proshne imageCountingModels: preview, 3.5-flash (shoktishali) prothome, quota sesh hole lite. Env override: GEMINI_IMAGE_MODELS, GEMINI_IMAGE_COUNTING_MODELS, GEMINI_MEDIA_MODELS, GEMINI_TEXT_MODELS.",
+ "imageModels": [
+  "gemini-3.1-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash"
+ ],
+ "mediaModels": [
+  "gemini-3.8-flash",
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest"
+ ],
+ "textModels": [
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview"
+ ],
+ "cloudflareVisionModel": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+ "_freeLimitsNote": "Flash models ~20/day 5/min, Flash-Lite ~500/day 15/min (AI Studio per-project, Google publishes no numbers). Chain: best first, quota/503 hole porer-ta, seshe Cloudflare vision (CF_ACCOUNT_ID+CF_API_TOKEN env lagbe).",
+ "imageCountingModels": [
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash"
+ ],
+ "imageTimeoutSeconds": 15
+}

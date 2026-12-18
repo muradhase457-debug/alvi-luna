@@ -1,0 +1,21 @@
+[Unit]
+Description=Murad WhatsApp AI reply (Baileys)
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hatch/workspace/whatsapp-automation/baileys-server
+EnvironmentFile=-/etc/environment
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartPreventExitStatus=42
+RestartSec=30
+TimeoutStopSec=15
+KillMode=control-group
+MemoryMax=1G
+StandardOutput=append:/home/hatch/workspace/whatsapp-automation/baileys-server/server.log
+StandardError=append:/home/hatch/workspace/whatsapp-automation/baileys-server/server.log
+
+[Install]
+WantedBy=default.target
